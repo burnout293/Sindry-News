@@ -1,0 +1,68 @@
+# Sindry News
+
+Un lecteur d'actualités Android qui n'affiche que ce que tu veux lire, et qui remplit la page
+d'actualités de Sindry Launcher. Usage personnel, sans compte ni publicité.
+
+## Ce qu'il fait
+
+| | |
+|---|---|
+| **Fil** | puces de thèmes en haut, la même information regroupée, trois ordres au choix |
+| **Sources** | un catalogue par catégorie, plus n'importe quel site : colle son adresse, l'appli cherche son flux |
+| **Tri par tags** | *Plus* ou *Moins d'articles comme celui-ci*, suivre un sujet, bloquer un mot ou un média |
+| **Lecture** | dans l'appli, résumé d'abord ou navigateur ; mode lecture épuré ; écoute à voix haute |
+| **Hors connexion** | les articles se téléchargent en arrière-plan, texte et images |
+| **Le matin** | une notification avec les 5 titres principaux, ou le résumé de ton IA |
+| **Horaires calmes** | un thème disparaît aux heures choisies |
+| **Et aussi** | articles enregistrés, recherche, sauvegarde dans un fichier, trois styles |
+
+## Ton IA (facultatif)
+
+*Réglages > Mon IA* : Claude, ChatGPT, Mistral ou un service compatible, avec **ta propre clé**.
+Le fournisseur peut te facturer chaque résumé : l'appli n'en demande un que quand tu le demandes,
+ou chaque matin si tu choisis *Résumé de l'IA*. La clé reste chiffrée sur le téléphone.
+
+Sans clé, *Envoyer mes actus à une appli* partage tes titres avec l'appli d'IA de ton choix.
+
+## Bon à savoir
+
+- Un article réservé aux abonnés s'arrête là où le média l'arrête.
+- Le regroupement compare les titres : il peut en manquer.
+- Certains téléphones retardent les notifications des applis peu utilisées. Si le résumé du matin
+  arrive tard, autorise l'activité en arrière-plan de Sindry News dans les réglages d'Android.
+
+## Autorisations
+
+| Autorisation | Pour quoi | Demandée |
+|---|---|---|
+| Internet | lire les médias choisis et, si tu en ajoutes une, ton IA | |
+| Notifications | le résumé du matin | quand tu l'actives |
+| Démarrage, service au premier plan | garder le résumé après un redémarrage, écouter écran éteint | |
+
+## Construire
+
+JDK 17 ou plus récent et SDK Android.
+
+```bash
+./gradlew assembleDebug        # essai
+./gradlew assembleRelease      # version signée, avec keystore.properties
+./gradlew testDebugUnitTest lintDebug
+./gradlew testDebugUnitTest -Pshots=/un/dossier   # garde une image de chaque écran
+```
+
+La clé de signature est **la même** que celle de Sindry Launcher : sans elle, le launcher ne peut
+pas lire le fil. Elle n'est jamais dans les sources.
+
+## Le code
+
+| Dossier | Rôle |
+|---|---|
+| `feed/` | catalogue, lecture des flux, tags, tri et regroupement, texte des articles, hors connexion |
+| `data/` | toute la configuration, dans un seul fichier JSON |
+| `ai/` | résumé par l'IA de l'utilisateur, clé chiffrée |
+| `system/` | travail en arrière-plan, notifications, écoute, couleur du fond d'écran |
+| `ui/` | pages, panneaux, style commun avec le launcher |
+| `FeedProvider.kt` | le lien avec le launcher ([contrat](docs/LAUNCHER.md)) |
+
+Composants : AndroidX et Kotlin (Apache 2.0), [jsoup](licences/jsoup-MIT.txt) (MIT), icônes
+[Lucide](licences/Lucide-ISC.txt) (ISC), police [Archivo](licences/Archivo-OFL.txt) (OFL 1.1).

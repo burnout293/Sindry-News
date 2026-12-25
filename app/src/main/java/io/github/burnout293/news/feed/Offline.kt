@@ -1,0 +1,108 @@
+package io.github.burnout293.news.feed
+
+import android.content.Context
+import android.util.Log
+import io.github.burnout293.news.data.AppJson
+import io.github.burnout293.news.data.Store
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+
+data class OfflineState(
+    /** File names of the articles that can be read without a connection. */
+    val ready: Set<String> = emptySet(),
+    val at: Long = 0,
+    val running: Boolean = false,
+) {
+    fun has(article: Article) = fileName(article.link) in ready
+}
+
+private const val TAG = "Offline"
+
+/** Articles kept on the phone, text and pictures. */
+class Offline(context: Context, private val store: Store, private val pictures: Pictures) {
+    private val folder = File(context.filesDir, "offline/pages").apply { mkdirs() }
+    private val stamp = File(context.filesDir, "offline/last")
+    private val lock = Mutex()
+    private val _state = MutableStateFlow(OfflineState(folder.list().orEmpty().toSet(), stamp.lastModified()))
+    val state: StateFlow<OfflineState> = _state.asStateFlow()
+
+    /** The kept text of an article, or null. */
+    suspend fun page(article: Article): Page? = withContext(Dispatchers.IO) { open(File(folder, fileName(article.link))) }
+
+    private fun open(file: File): Page? = try {
+        if (file.exists()) AppJson.decodeFromString(Page.serializer(), file.readText()) else null
+    } catch (_: Exception) {
+        file.delete() // Cut while it was written: it will be downloaded again.
+        null
+    }
+
+    /** The text of an article: the kept one, or read from its site. */
+    suspend fun text(article: Article): Page = page(article) ?: withContext(Dispatchers.IO) { fetch(article) }
+
+    private fun fetch(article: Article): Page = Reader.read(Http.get(article.link, accept = "text/html").bytes, article)
+
+    /** Keeps the first articles of the feed and all the saved ones, forgets the others. */
+    suspend fun download(feed: List<Article>) = lock.withLock {
+        _state.update { it.copy(running = true) }
+        try {
+            withContext(Dispatchers.IO) {
+                val config = store.config.value
+                val saved = store.saved.value
+                val wanted = ((if (config.offline) feed.take(config.offlineCount) else emptyList()) + saved).distinctBy { it.link }
+                val gate = Semaphore(3)
+                coroutineScope { wanted.map { async { gate.withPermit { keep(it) } } }.awaitAll() }
+                tidy(wanted)
+                stamp.writeText("")
+                stamp.setLastModified(System.currentTimeMillis())
+            }
+        } finally {
+            _state.update { OfflineState(folder.list().orEmpty().toSet(), stamp.lastModified()) }
+        }
+    }
+
+    /** Keeps one article, just saved. */
+    suspend fun download(article: Article) = withContext(Dispatchers.IO) {
+        keep(article)
+        _state.update { it.copy(ready = folder.list().orEmpty().toSet()) }
+    }
+
+    private fun keep(article: Article) {
+        val file = File(folder, fileName(article.link))
+        if (file.exists()) return
+        val page = try {
+            fetch(article)
+        } catch (e: IOException) {
+            Log.w(TAG, "Not downloaded: ${e.message}")
+            return
+        }
+        (listOfNotNull(article.image) + page.blocks.map { it.url }).filter { it.isNotEmpty() }.distinct().take(8).forEach(pictures::keep)
+        val part = File(folder.parentFile, file.name + ".part")
+        part.writeText(AppJson.encodeToString(Page.serializer(), page))
+        part.renameTo(file)
+    }
+
+    private fun tidy(wanted: List<Article>) {
+        val names = wanted.associateBy { fileName(it.link) }
+        folder.listFiles().orEmpty().filter { it.name !in names }.forEach { it.delete() }
+        pictures.forgetAllBut(names.flatMap { (name, article) -> open(File(folder, name))?.blocks.orEmpty().map { it.url } + listOfNotNull(article.image) }.toSet())
+    }
+
+    /** Forgets everything but the saved articles. */
+    suspend fun clear() = lock.withLock {
+        withContext(Dispatchers.IO) { tidy(store.saved.value) }
+        _state.update { it.copy(ready = folder.list().orEmpty().toSet()) }
+    }
+}

@@ -1,0 +1,379 @@
+package io.github.burnout293.news
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.app.job.JobScheduler
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.net.ConnectivityManager
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ActivityScenario
+import io.github.burnout293.news.ai.Point
+import io.github.burnout293.news.ai.Summary
+import io.github.burnout293.news.data.AiChoice
+import io.github.burnout293.news.data.AiKind
+import io.github.burnout293.news.data.AppJson
+import io.github.burnout293.news.data.Config
+import io.github.burnout293.news.data.Theme
+import io.github.burnout293.news.feed.Article
+import io.github.burnout293.news.feed.Block
+import io.github.burnout293.news.feed.Catalog
+import io.github.burnout293.news.feed.Kind
+import io.github.burnout293.news.feed.Page
+import io.github.burnout293.news.feed.fileName
+import io.github.burnout293.news.system.MorningReceiver
+import io.github.burnout293.news.system.Notices
+import io.github.burnout293.news.system.Planner
+import io.github.burnout293.news.system.VoiceService
+import java.io.File
+import java.util.Locale
+import kotlinx.serialization.builtins.ListSerializer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config as Setup
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowNetwork
+import org.robolectric.shadows.ShadowTextToSpeech
+
+/** Goes through the real screens, with invented articles and no connection. */
+@RunWith(RobolectricTestRunner::class)
+@Setup(qualifiers = "fr-w411dp-h914dp-xxhdpi", application = NewsApp::class)
+class ScreensTest {
+    @get:Rule
+    val screen = createEmptyComposeRule()
+
+    private val files: File get() = RuntimeEnvironment.getApplication().filesDir
+    private val app: NewsApp get() = RuntimeEnvironment.getApplication() as NewsApp
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    private val now = System.currentTimeMillis()
+    private fun article(n: Int, title: String, theme: Theme, source: Pair<String, String> = "france24" to "France 24", minutes: Int = n * 25, image: Boolean = true, categories: List<String> = emptyList()) = Article(
+        title, source.second, source.first, "https://example.org/$n", now - minutes * 60_000L, if (image) "https://example.org/$n.jpg" else null, theme,
+        "Un résumé inventé pour les essais, en une ou deux phrases, comme en donnent les médias.", categories,
+    )
+
+    private val articles = listOf(
+        article(1, "Une nouvelle ligne de train relie quatre capitales en une seule nuit", Theme.WORLD, categories = listOf("Transports", "Europe")),
+        article(2, "Train de nuit : quatre capitales reliées par une nouvelle ligne", Theme.WORLD, "franceinfo" to "Franceinfo"),
+        article(3, "Le musée de la ville rouvre après trois ans de travaux", Theme.CULTURE, "lemonde" to "Le Monde", categories = listOf("Musée")),
+        article(4, "Une équipe amateur élimine le favori de la coupe", Theme.SPORT, image = false),
+        article(5, "Des chercheurs observent une baleine jamais vue dans cette région", Theme.SCIENCE, "lemonde" to "Le Monde"),
+        article(6, "Le prix du lait remonte pour les éleveurs", Theme.ECONOMY),
+    )
+
+    @Suppress("DEPRECATION")
+    private fun start(config: Config = Config(offline = false), list: List<Article> = articles, summary: Summary? = null) {
+        files.mkdirs()
+        app.store.edit { config }
+        File(files, "articles.json").writeText("""{"at":$now,"articles":${AppJson.encodeToString(ListSerializer(Article.serializer()), list)}}""")
+        if (summary != null) File(files, "summary.json").writeText(AppJson.encodeToString(Summary.serializer(), summary))
+        val pictures = File(files, "offline/pictures").apply { mkdirs() }
+        list.forEachIndexed { i, article ->
+            val bitmap = Bitmap.createBitmap(800, 450, Bitmap.Config.ARGB_8888)
+            val colors = intArrayOf(android.graphics.Color.HSVToColor(floatArrayOf(i * 57f % 360, .45f, .75f)), android.graphics.Color.HSVToColor(floatArrayOf((i * 57f + 50) % 360, .6f, .3f)))
+            Canvas(bitmap).drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 800f, 450f, colors, null, Shader.TileMode.CLAMP) })
+            article.image?.let { File(pictures, fileName(it)).outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 90, out) } }
+        }
+        val page = Page(articles[0].title, listOf(Block(Kind.IMAGE, url = articles[0].image!!), Block(Kind.TEXT, "Un premier paragraphe inventé. Il a deux phrases, pour voir la mise en page du texte."), Block(Kind.HEADING, "Un intertitre"), Block(Kind.TEXT, "Un second paragraphe, un peu plus long que le premier, pour remplir la largeur de l’écran."), Block(Kind.QUOTE, "« Une citation inventée elle aussi. »"), Block(Kind.ITEM, "Un point de liste")), short = true)
+        File(files, "offline/pages").mkdirs()
+        File(files, "offline/pages/" + fileName(articles[0].link)).writeText(AppJson.encodeToString(Page.serializer(), page))
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        wait("Actualités")
+    }
+
+    /** The drawing engine of the tests can stop when two threads wake it at once: wake it first, alone. */
+    @Before
+    fun wakeDrawing() {
+        val dot = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        dot.copyPixelsToBuffer(java.nio.IntBuffer.allocate(1))
+        dot.copyPixelsToBuffer(java.nio.ByteBuffer.allocateDirect(4))
+    }
+
+    @After
+    fun close() {
+        scenario?.close()
+    }
+
+    private fun wait(text: String) = screen.waitUntil(10_000) { screen.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun gone(text: String) = screen.waitUntil(10_000) { screen.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty() }
+    private fun tap(text: String) = screen.onNodeWithText(text).performClick()
+    private fun options() = screen.onAllNodesWithContentDescription("Options de l’article").onFirst().performClick()
+
+    /** Keeps a picture of the screen over a make-believe wallpaper, when asked with -Pshots. */
+    private fun shot(name: String) {
+        val folder = System.getProperty("shots") ?: return
+        screen.waitForIdle()
+        Thread.sleep(400) // Pictures load on their own.
+        screen.waitForIdle()
+        scenario!!.onActivity { activity ->
+            val view = activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, view.height.toFloat(), intArrayOf(0xFF6C8FB0.toInt(), 0xFFB98E6B.toInt(), 0xFF2C4636.toInt()), null, Shader.TileMode.CLAMP) })
+            view.draw(canvas)
+            File(folder).mkdirs()
+            File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 90, it) }
+        }
+    }
+
+    @Test
+    fun feed() {
+        start()
+        wait(articles[0].title)
+        screen.onNodeWithText("1 autre média").assertIsDisplayed()
+        shot("01-fil")
+        tap("1 autre média")
+        wait("La même information ailleurs")
+        shot("02-autres-medias")
+    }
+
+    @Test
+    fun muteTagAndUndo() {
+        start()
+        wait(articles[2].title)
+        screen.onNodeWithText(articles[2].title).performTouchInput { longClick() }
+        wait("Bloquer Le Monde")
+        shot("03-menu")
+        tap("Moins d’articles comme celui-ci")
+        wait("Choisis au moins un tag")
+        tap("Musée")
+        shot("04-tags")
+        tap("Masquer 1 tag")
+        gone(articles[2].title)
+        assertEquals(listOf("Musée"), app.store.config.value.muted)
+        shot("05-message")
+        tap("Annuler")
+        wait(articles[2].title)
+        assertTrue(app.store.config.value.muted.isEmpty())
+    }
+
+    @Test
+    fun followSubject() {
+        start()
+        wait(articles[0].title)
+        options()
+        tap("Suivre un sujet")
+        wait("Suivre un sujet")
+        tap("Transports")
+        tap("Suivre 1 sujet")
+        wait("#Transports")
+        tap("#Transports")
+        gone(articles[2].title)
+        shot("06-sujet")
+    }
+
+    @Test
+    fun themeChipAndSearch() {
+        start()
+        wait(articles[0].title)
+        screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Sport"))
+        tap("Sport")
+        gone(articles[0].title)
+        wait(articles[3].title)
+        screen.onNodeWithContentDescription("Rechercher").performClick()
+        wait("Cherche dans tous les articles")
+        screen.onNode(hasSetTextAction()).performTextInput("musee")
+        wait("1 article pour")
+        shot("07-recherche")
+    }
+
+    @Test
+    fun cleanReading() {
+        start()
+        wait(articles[0].title)
+        tap(articles[0].title)
+        wait("site du média")
+        shot("08-site")
+        screen.onNodeWithContentDescription("Mode lecture").performClick()
+        wait("Un premier paragraphe")
+        shot("09-mode-lecture")
+        assertEquals(listOf(articles[0].link), app.store.read.value)
+        screen.onNodeWithContentDescription("Enregistrer l’article").performClick()
+        assertEquals(1, app.store.saved.value.size)
+        screen.onNodeWithContentDescription("Fermer l’article").performClick()
+        wait("lu")
+        screen.onNodeWithContentDescription("Articles enregistrés").performClick()
+        wait("Enregistrés")
+        shot("10-enregistres")
+    }
+
+    @Test
+    fun settings() {
+        start(Config(offline = true, brief = true, muted = listOf("Football"), followed = listOf("Climat")))
+        screen.onNodeWithContentDescription("Réglages").performClick()
+        wait("Ceux que tu vois en haut du fil")
+        shot("11-reglages")
+        listOf("Lecture hors connexion", "Mots bloqués", "Résumé du matin", "À propos").forEachIndexed { i, title ->
+            screen.onNodeWithText(title).performScrollTo()
+            shot("12-reglages-$i")
+        }
+        screen.onNodeWithText("Ajouter un horaire").performScrollTo().performClick()
+        wait("Nouvel horaire calme")
+        shot("13-horaire")
+        screen.onNodeWithText("09:00").performClick()
+        wait("Choisir cette heure")
+        shot("14-heure")
+        tap("Choisir cette heure")
+        wait("Nouvel horaire calme")
+        screen.onAllNodesWithText("Sport").fetchSemanticsNodes().size.let { screen.onAllNodesWithText("Sport")[it - 1].performClick() }
+        screen.onNodeWithContentDescription("Lundi", ignoreCase = true).performClick()
+        tap("Ajouter cet horaire")
+        wait("Horaire ajouté")
+        assertEquals(1, app.store.config.value.calm.size)
+    }
+
+    @Test
+    fun sources() {
+        start()
+        screen.onNodeWithContentDescription("Réglages").performClick()
+        tap("Choisir mes sources")
+        wait("Généralistes")
+        shot("15-sources")
+        screen.onNodeWithContentDescription("Déplacer France 24").performClick()
+        wait("Ses articles iront dans le thème choisi")
+        shot("16-deplacer")
+        screen.onAllNodesWithText("Tech").onLast().performClick()
+        wait("France 24 est dans Tech")
+        assertEquals(Theme.TECH, app.store.config.value.moved["france24"])
+    }
+
+    @Test
+    fun ai() {
+        val points = listOf(Point("Transports", "Une nouvelle ligne de nuit relie quatre capitales.", articles.take(2)), Point("Culture", "Le musée rouvre après trois ans.", listOf(articles[2])))
+        start(Config(offline = false, ai = AiChoice(AiKind.CLAUDE, "un-modele")), summary = Summary("Claude", now - 3_600_000, "Une ligne de train de nuit et un musée qui rouvre font l’actualité.", points))
+        wait("Résumé par Claude")
+        shot("17-carte-ia")
+        tap("Lire le résumé")
+        wait("Refaire le résumé")
+        shot("18-resume")
+        screen.onNodeWithContentDescription("Retour").performClick()
+        wait("Lire le résumé")
+        screen.onNodeWithContentDescription("Réglages").performClick()
+        screen.onNodeWithText("Changer d’IA").performScrollTo().performClick()
+        wait("Fournisseur")
+        shot("19-mon-ia")
+        assertNull(app.vault.get().ifEmpty { null })
+    }
+
+    @Test
+    fun launcherReadsTheFeed() {
+        start()
+        wait(articles[0].title)
+        val rows = app.contentResolver.query(FeedProvider.uri, null, null, null, null)!!
+        assertEquals(listOf("title", "source", "link", "time", "image", "theme"), rows.columnNames.toList())
+        assertTrue(rows.moveToFirst())
+        assertEquals(articles[0].title, rows.getString(0))
+        assertEquals("Monde", rows.getString(5))
+        assertEquals("the same story is given once", 5, rows.count)
+        rows.close()
+    }
+
+    @Test
+    fun withoutConnection() {
+        start()
+        wait(articles[0].title)
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        shadowOf(manager).networkCallbacks.toList().forEach { it.onLost(ShadowNetwork.newInstance(1)) }
+        wait("Hors connexion. 1 article est prêt à lire.")
+        shot("21-hors-connexion")
+        tap(articles[2].title)
+        wait("article non téléchargé")
+        tap(articles[0].title)
+        wait("version téléchargée")
+        wait("Un premier paragraphe")
+    }
+
+    /** A voice that never finishes its sentence. */
+    @Implements(TextToSpeech::class)
+    class SlowVoice : ShadowTextToSpeech() {
+        @Implementation
+        override fun speak(text: CharSequence, queueMode: Int, params: Bundle?, id: String?): Int {
+            said += text.toString()
+            return TextToSpeech.SUCCESS
+        }
+    }
+
+    @Test
+    @Setup(shadows = [SlowVoice::class])
+    fun listening() {
+        ShadowTextToSpeech.addLanguageAvailability(Locale.FRENCH)
+        start()
+        wait(articles[0].title)
+        tap(articles[0].title)
+        screen.onNodeWithContentDescription("Écouter l’article").performClick()
+        screen.waitUntil(10_000) { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
+        val phone = ShadowTextToSpeech.getLastTextToSpeechInstance()
+        Shadow.extract<ShadowTextToSpeech>(phone).onInitListener.onInit(TextToSpeech.SUCCESS)
+        wait("Écoute en cours")
+        assertEquals(listOf(articles[0].title), said)
+        screen.runOnIdle { Shadow.extract<ShadowTextToSpeech>(phone).utteranceProgressListener.onDone("1/0") }
+        screen.waitUntil(5_000) { said.last() == "Un premier paragraphe inventé." }
+        shot("22-ecoute")
+        val service = Robolectric.buildService(VoiceService::class.java).create().startCommand(0, 1).get()
+        assertEquals(articles[0].title, shadowOf(service).lastForegroundNotification.extras.getString("android.title"))
+        screen.onNodeWithContentDescription("Mettre en pause").performClick()
+        wait("En pause")
+        screen.onNodeWithContentDescription("Arrêter l’écoute").performClick()
+        gone("En pause")
+        assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test
+    fun morningNotice() {
+        shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        Notices.titles(app, articles.take(5))
+        val shown = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        assertEquals("Tes 5 titres du matin", shown.extras.getString("android.title"))
+        app.store.edit { it.copy(brief = true, briefAt = 450) }
+        Planner.plan(app, app.store.config.value)
+        val alarm = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.last()
+        assertTrue(alarm.triggerAtMs > now)
+        MorningReceiver().onReceive(app, Intent(app, MorningReceiver::class.java))
+        assertTrue(app.getSystemService(JobScheduler::class.java).allPendingJobs.any { it.id == Planner.BRIEF })
+    }
+
+    @Test
+    fun emptyFeedExplainsItself() {
+        start(Config(offline = false, switches = Catalog.all(Config()).associate { it.id to false }), emptyList())
+        wait("Aucun article ici")
+        shot("20-vide")
+    }
+
+    private companion object {
+        val said = ArrayList<String>()
+    }
+}
