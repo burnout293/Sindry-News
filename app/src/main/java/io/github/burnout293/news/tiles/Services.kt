@@ -130,6 +130,7 @@ class TripTile : NewsTile() {
             trip || offline.running -> Face(true, "En cours")
             !online -> Face(false, "Réseau absent")
             !config.offline -> Face(false, "À activer")
+            n == 0 && offline.problem != null -> Face(false, "Échec")
             else -> Face(false, if (n > 1) "$n articles" else if (n == 1) "1 article" else "Vide")
         }
     }

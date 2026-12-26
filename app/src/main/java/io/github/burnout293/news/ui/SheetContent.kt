@@ -85,6 +85,10 @@ private fun MenuSheet(article: Article, runner: Runner) {
         shell.closeSheet()
         runner.share(article)
     }
+    ActionLine(R.drawable.g_globe, "Ouvrir dans le navigateur") {
+        shell.closeSheet()
+        runner.browse(article.link)
+    }
     HorizontalDivider(Modifier.padding(vertical = 6.dp), color = LocalLook.current.rule)
     ActionLine(R.drawable.g_thumbs_up, "Plus d’articles comme celui-ci", "Choisir les tags à mettre en avant") { shell.show(Sheet.Tags(article, TagUse.MORE)) }
     ActionLine(R.drawable.g_thumbs_down, "Moins d’articles comme celui-ci", "Choisir les tags à masquer") { shell.show(Sheet.Tags(article, TagUse.LESS)) }

@@ -12,7 +12,12 @@ import io.github.burnout293.news.data.AppJson
 import io.github.burnout293.news.data.BriefKind
 import io.github.burnout293.news.data.Theme
 import io.github.burnout293.news.feed.Article
+import io.github.burnout293.news.feed.Block
 import io.github.burnout293.news.feed.Catalog
+import io.github.burnout293.news.feed.Http
+import io.github.burnout293.news.feed.Kind
+import io.github.burnout293.news.feed.Offline
+import io.github.burnout293.news.feed.Page
 import io.github.burnout293.news.system.Planner
 import io.github.burnout293.news.tiles.DigestTile
 import io.github.burnout293.news.tiles.ListenTile
@@ -21,6 +26,7 @@ import io.github.burnout293.news.tiles.SavedTile
 import io.github.burnout293.news.tiles.Tiles
 import io.github.burnout293.news.tiles.TripTile
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -149,6 +155,25 @@ class TilesTest {
         shadowOf(manager).networkCallbacks.toList().forEach { it.onLost(ShadowNetwork.newInstance(1)) }
         settle()
         assertEquals("Réseau absent", tile.says())
+    }
+
+    @Test
+    fun refusedArticlesAreExplained() = runBlocking {
+        val article = Article("Un", "France 24", "france24", "https://example.org/1", 1, theme = Theme.FRANCE)
+        val list = listOf(article, article.copy(link = "https://example.org/2"))
+        var refuse = true
+        fun offline() = Offline(app, app.store, app.pictures) { if (refuse) throw Http.Refused(403) else Page(it.title, listOf(Block(Kind.TEXT, "Texte"))) }
+        offline().download(list)
+        assertEquals("2 articles refusés par leur site.", offline().state.value.problem)
+        // The app starts again and still knows.
+        val tile = tile(TripTile::class.java)
+        assertEquals("Échec", tile.says())
+        refuse = false
+        val again = offline()
+        again.download(list)
+        assertNull(again.state.value.problem)
+        assertEquals(2, again.state.value.ready.size)
+        assertEquals("1 article refusé par son site, 3 articles sans réponse.", Offline.problem(1, 3))
     }
 
     @Test

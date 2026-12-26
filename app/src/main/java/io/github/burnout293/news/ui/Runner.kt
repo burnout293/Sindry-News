@@ -238,7 +238,8 @@ class Runner(private val activity: MainActivity, private val app: NewsApp, priva
         app.scope.launch {
             app.news.refresh()
             app.download()
-            shell.say("Articles téléchargés")
+            val now = app.offline.state.value
+            shell.say(if (now.ready.isEmpty() && now.problem != null) "Aucun article téléchargé" else "Articles téléchargés")
         }
     }
 

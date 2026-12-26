@@ -394,6 +394,21 @@ class ScreensTest {
     }
 
     @Test
+    fun refusedTextOffersTheBrowser() {
+        start()
+        wait(articles[2].title)
+        tap(articles[2].title) // Only the first one is on the pretend phone.
+        wait("site du média")
+        screen.onNodeWithContentDescription("Mode lecture").performClick()
+        wait("n’est pas accessible")
+        screen.onNodeWithText("Ouvrir dans le navigateur").assertIsDisplayed()
+        shot("28-refus")
+        screen.onNodeWithContentDescription("Options de l’article").performClick()
+        wait("Bloquer")
+        shot("29-menu")
+    }
+
+    @Test
     fun stoppedPageExplainsItself() {
         start()
         wait(articles[0].title)

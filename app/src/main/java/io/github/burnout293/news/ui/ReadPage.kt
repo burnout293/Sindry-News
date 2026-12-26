@@ -159,7 +159,10 @@ private fun Clean(article: Article, page: Page?, failed: Boolean, runner: Runner
             Hint("${article.theme.label}, ${article.source}, ${ago(article.time, shell.now)}", Modifier.padding(top = 8.dp, bottom = 16.dp))
         }
         if (page == null) item("wait") {
-            if (failed) Hint("Le texte de cet article n’est pas accessible. Touche le livre en haut pour revenir au site du média.")
+            if (failed) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Hint("Le texte de cet article n’est pas accessible. Touche le livre en haut pour revenir au site du média.")
+                PillButton("Ouvrir dans le navigateur", glyph = R.drawable.g_globe) { runner.browse(article.link) }
+            }
             else Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), Color.White, 2.dp) }
         } else {
             itemsIndexed(page.blocks) { _, block ->

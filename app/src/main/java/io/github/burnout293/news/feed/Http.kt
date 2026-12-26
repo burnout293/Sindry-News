@@ -10,8 +10,8 @@ import java.net.URL
 object Http {
     class Refused(val code: Int, val body: String = "") : IOException("HTTP $code")
 
-    /** Says what the app is and nothing about its user. */
-    const val AGENT = "Mozilla/5.0 (Linux; Android) SindryNews/1.0"
+    /** Says what the app is and nothing about its user. Never the name of a browser: sites refuse those who pretend. */
+    const val AGENT = "SindryNews/1.0 (Android)"
     private const val MAX_BYTES = 6 * 1024 * 1024
 
     class Answer(val bytes: ByteArray, val type: String, val address: String)

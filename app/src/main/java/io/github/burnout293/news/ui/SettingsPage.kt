@@ -106,6 +106,7 @@ fun SettingsPage(activity: MainActivity, runner: Runner) {
                         },
                         Modifier.padding(top = 14.dp, bottom = 10.dp),
                     )
+                    if (!offline.running) offline.problem?.let { Text("Au dernier téléchargement : $it", Modifier.padding(bottom = 10.dp), style = Type.body) }
                     Flow {
                         PillButton("Télécharger maintenant", glyph = R.drawable.g_download) { if (!offline.running) runner.downloadNow() }
                         PillButton("Vider", glyph = R.drawable.g_trash_2, onClick = runner::clearDownloads)
