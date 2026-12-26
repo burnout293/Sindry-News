@@ -8,11 +8,13 @@ import android.net.NetworkCapabilities
 import android.util.Log
 import io.github.burnout293.news.ai.Ai
 import io.github.burnout293.news.ai.AiProblem
+import io.github.burnout293.news.ai.Point
 import io.github.burnout293.news.ai.Summary
 import io.github.burnout293.news.ai.Vault
 import io.github.burnout293.news.data.Config
 import io.github.burnout293.news.data.Kept
 import io.github.burnout293.news.data.Store
+import io.github.burnout293.news.feed.Article
 import io.github.burnout293.news.feed.Entry
 import io.github.burnout293.news.feed.NewsRepository
 import io.github.burnout293.news.feed.Offline
@@ -22,6 +24,7 @@ import io.github.burnout293.news.feed.Selection
 import io.github.burnout293.news.system.Planner
 import io.github.burnout293.news.system.Voice
 import io.github.burnout293.news.system.WallpaperColor
+import io.github.burnout293.news.tiles.Tiles
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.nullable
 
 class NewsApp : Application() {
@@ -48,6 +52,24 @@ class NewsApp : Application() {
     val wallpaper by lazy { WallpaperColor(this) }
     private val summaries by lazy { Kept(File(filesDir, "summary.json"), Summary.serializer().nullable, null, scope) }
     val summary: StateFlow<Summary?> get() = summaries.value
+
+    private val gathered by lazy { Kept(File(filesDir, "titles.json"), Summary.serializer().nullable, null, scope) }
+
+    /** The main titles, the last time they were asked for. */
+    val titles: StateFlow<Summary?> get() = gathered.value
+
+    val tiles by lazy { Tiles(this) }
+
+    /** True from the touch on the tile until the articles are on the phone. */
+    val trip = MutableStateFlow(false)
+
+    /**
+     * What a tile wants done once the app is open. Kept here and not in the Intent: another app
+     * can open a page of this one, but not make it speak or spend the user's money.
+     */
+    var wish: Wish? = null
+
+    enum class Wish { LISTEN, DIGEST, MORNING }
 
     private val _online = MutableStateFlow(true)
     val online: StateFlow<Boolean> = _online.asStateFlow()
@@ -100,6 +122,21 @@ class NewsApp : Application() {
         val made = withContext(Dispatchers.IO) { Ai().summarize(choice, vault.get(), articles, System.currentTimeMillis()) }
         summaries.edit { made }
         return made
+    }
+
+    /** The main titles of the moment, from fresh articles when they come quickly. */
+    suspend fun top(): List<Article> {
+        news.awaitLoaded()
+        if (!news.isFresh()) withTimeoutOrNull(8_000) { news.refresh() }
+        return Selection.top(feed(Scope.All), System.currentTimeMillis())
+    }
+
+    /** False when there is nothing to gather. */
+    suspend fun gather(): Boolean {
+        val top = top()
+        if (top.isEmpty()) return false
+        gathered.edit { Summary("", System.currentTimeMillis(), "", top.map { Point(it.theme.label, it.summary, listOf(it)) }) }
+        return true
     }
 
     fun forgetAi() {

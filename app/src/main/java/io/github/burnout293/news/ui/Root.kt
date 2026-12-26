@@ -84,7 +84,12 @@ fun Root(activity: MainActivity, app: NewsApp) {
     val look = remember(config.style, accent, canBlur) { Look.of(config.style, accent, canBlur) }
 
     LaunchedEffect(config.style, canBlur) { activity.blur(config.style == LookStyle.GLASS && canBlur) }
-    LaunchedEffect(Unit) { if (activity.wanted == MainActivity.SUMMARY) shell.go(Screen.Digest) }
+    val wanted by activity.wanted.collectAsState()
+    LaunchedEffect(wanted) {
+        val page = wanted ?: return@LaunchedEffect
+        activity.wanted.value = null
+        runner.visit(page)
+    }
     LaunchedEffect(Unit) {
         while (true) {
             shell.now = System.currentTimeMillis()
@@ -115,7 +120,9 @@ fun Root(activity: MainActivity, app: NewsApp) {
                             Screen.Settings -> Opaque { SettingsPage(activity, runner) }
                             Screen.Sources -> Opaque { SourcesPage(runner) }
                             Screen.MyAi -> Opaque { AiPage(runner) }
-                            Screen.Digest -> Opaque { DigestPage(runner) }
+                            is Screen.Digest -> Opaque { DigestPage(screen.titles, runner) }
+                            Screen.Listen -> Opaque { ListenPage(runner) }
+                            Screen.QuickTiles -> Opaque { TilesPage(activity) }
                         }
                     }
                 }
@@ -209,7 +216,7 @@ private fun Player() {
     ) {
         GlyphButton(if (now.playing) R.drawable.g_pause else R.drawable.g_play, if (now.playing) "Mettre en pause" else "Reprendre") { voice.toggle() }
         Column(Modifier.weight(1f)) {
-            Text(now.article.title, style = Type.small.copy(fontWeight = FontWeight(600)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(now.title, style = Type.small.copy(fontWeight = FontWeight(600)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (now.playing) "Écoute en cours" else "En pause", style = Type.caption, color = look.dim)
         }
         Box(Modifier.size(52.dp, 44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClickLabel = "Changer la vitesse", role = Role.Button) { voice.faster() }, Alignment.Center) {

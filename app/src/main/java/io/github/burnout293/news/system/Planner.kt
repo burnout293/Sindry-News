@@ -31,6 +31,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 object Planner {
     const val DOWNLOAD = 1
     const val BRIEF = 2
+    const val TRIP = 3
     private const val HOUR = 3_600_000L
 
     fun plan(context: Context, config: Config) {
@@ -75,6 +76,15 @@ object Planner {
         return (if (today.isAfter(now)) today else today.plusDays(1)).atZone(zone).toInstant().toEpochMilli()
     }
 
+    /** Downloads the articles now, for a journey without a connection. */
+    fun trip(context: Context, config: Config) {
+        val jobs = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        fun job() = job(context, TRIP).setRequiredNetworkType(if (config.offlineOnMobile) JobInfo.NETWORK_TYPE_ANY else JobInfo.NETWORK_TYPE_UNMETERED)
+        val urgent = job()
+        if (Build.VERSION.SDK_INT >= 31) urgent.setExpedited(true)
+        if (jobs.schedule(urgent.build()) == JobScheduler.RESULT_FAILURE && Build.VERSION.SDK_INT >= 31) jobs.schedule(job().build())
+    }
+
     fun brief(context: Context) {
         val jobs = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
         val job = job(context, BRIEF)
@@ -104,11 +114,17 @@ class Work : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = application as NewsApp
+        app.tiles.follow()
         running[params.jobId] = app.scope.launch {
             try {
                 when (params.jobId) {
                     Planner.DOWNLOAD -> {
                         app.news.refresh()
+                        app.download()
+                    }
+                    Planner.TRIP -> {
+                        app.trip.value = true
+                        app.news.refresh(force = true)
                         app.download()
                     }
                     Planner.BRIEF -> brief(app)
@@ -117,6 +133,7 @@ class Work : JobService() {
                 if (e is CancellationException) throw e
                 Log.w("Work", "Job ${params.jobId} failed", e)
             }
+            if (params.jobId == Planner.TRIP) app.trip.value = false
             jobFinished(params, false)
         }
         return true
@@ -124,7 +141,8 @@ class Work : JobService() {
 
     override fun onStopJob(params: JobParameters): Boolean {
         running.remove(params.jobId)?.cancel()
-        return params.jobId == Planner.BRIEF
+        if (params.jobId == Planner.TRIP) (application as NewsApp).trip.value = false
+        return params.jobId != Planner.DOWNLOAD
     }
 
     private suspend fun brief(app: NewsApp) {

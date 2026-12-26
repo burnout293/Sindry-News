@@ -3,4 +3,6 @@
     <exclude domain="file" path="offline/" />
     <exclude domain="file" path="articles.json" />
     <exclude domain="file" path="summary.json" />
+    <exclude domain="file" path="titles.json" />
+    <exclude domain="sharedpref" path="tiles.xml" />
 </full-backup-content>

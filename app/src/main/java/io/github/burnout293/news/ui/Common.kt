@@ -1,6 +1,7 @@
 package io.github.burnout293.news.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,11 +12,15 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -28,11 +33,21 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -43,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.burnout293.news.R
+import kotlin.math.roundToInt
 
 @Composable
 fun Glyph(@DrawableRes id: Int, label: String?, modifier: Modifier = Modifier, size: Dp = 22.dp, tint: Color = Color.White) =
@@ -170,8 +186,22 @@ fun TopBar(title: String, onBack: () -> Unit) = Row(
     Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, style = Type.title)
 }
 
+/** Goes to the top of the page by itself when [Shell.spot] names it. */
 @Composable
-fun Section(title: String, why: String? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+fun Modifier.spot(name: String, scroll: ScrollState): Modifier {
+    val shell = LocalShell.current
+    val y = remember { intArrayOf(0) }
+    LaunchedEffect(shell.spot) {
+        if (shell.spot != name) return@LaunchedEffect
+        withFrameNanos {} // Everything has its place after the first drawing.
+        scroll.scrollTo(y[0])
+        shell.spot = null
+    }
+    return onPlaced { y[0] = it.positionInParent().y.roundToInt() }
+}
+
+@Composable
+fun Section(title: String, why: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(bottom = 20.dp)) {
     HorizontalDivider(Modifier.padding(bottom = 16.dp), color = LocalLook.current.rule)
     Text(title, Modifier.padding(bottom = 8.dp).semantics { heading() }, style = Type.strong.copy(fontSize = Type.heading.fontSize * .88f))
     if (why != null) Text(why, Modifier.padding(bottom = 10.dp), style = Type.small, color = LocalLook.current.dim)
@@ -188,8 +218,13 @@ fun Field(
     secret: Boolean = false, trailing: @Composable () -> Unit = {},
 ) {
     val look = LocalLook.current
+    // The whole field stays above the keyboard, not only its text.
+    val here = remember { BringIntoViewRequester() }
+    var typing by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(typing, keyboard) { if (typing) here.bringIntoView() }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).background(look.card, CircleShape).padding(start = 16.dp, end = 4.dp),
+        Modifier.bringIntoViewRequester(here).onFocusChanged { typing = it.hasFocus }.fillMaxWidth().heightIn(min = 50.dp).background(look.card, CircleShape).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (glyph != null) Glyph(glyph, null, size = 20.dp)

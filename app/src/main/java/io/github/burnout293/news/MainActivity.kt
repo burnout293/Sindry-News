@@ -1,17 +1,19 @@
 package io.github.burnout293.news
 
+import android.content.ComponentName
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
+import android.service.quicksettings.TileService
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
+import io.github.burnout293.news.tiles.Tiles
 import io.github.burnout293.news.ui.Root
-import io.github.burnout293.news.ui.Screen
 import io.github.burnout293.news.ui.Shell
 import java.util.function.Consumer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,27 +33,35 @@ class MainActivity : ComponentActivity() {
     /** Grows each time the app comes back, to check again what the user may have changed in Android's settings. */
     val returns = MutableStateFlow(0)
 
-    /** The page a notification asked for, before the interface exists. */
-    var wanted: String? = null
-        private set
+    /** The page a notification or a tile asked for, until it is shown. */
+    val wanted = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         if (Build.VERSION.SDK_INT >= 31) watchBlur()
-        if (savedInstanceState == null) wanted = intent.getStringExtra(PAGE)
+        if (savedInstanceState == null) wanted.value = page(intent)
         setContent { Root(this, app) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getStringExtra(PAGE) == SUMMARY) shell?.go(Screen.Digest)
+        page(intent)?.let { wanted.value = it }
+    }
+
+    private fun page(intent: Intent): String? {
+        if (intent.action != TileService.ACTION_QS_TILE_PREFERENCES) return intent.getStringExtra(PAGE)
+        // A long press on a tile: its own page.
+        @Suppress("DEPRECATION")
+        val tile = intent.getParcelableExtra<ComponentName>(Intent.EXTRA_COMPONENT_NAME)?.className
+        return Tiles.all.find { it.type.name == tile }?.page ?: TILES
     }
 
     override fun onStart() {
         super.onStart()
         returns.value++
+        app.tiles.follow()
         app.scope.launch {
             val answered = app.news.refresh()
             val metered = getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
@@ -91,6 +101,13 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val PAGE = "page"
         const val SUMMARY = "summary"
+        const val TITLES = "titles"
+        const val SAVED = "saved"
+        const val LISTEN = "listen"
+        const val OFFLINE = "offline"
+        const val MORNING = "morning"
+        const val AI = "ai"
+        const val TILES = "tiles"
         private const val BLUR_DP = 26
     }
 }

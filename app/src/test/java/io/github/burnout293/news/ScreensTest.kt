@@ -12,6 +12,10 @@ import android.graphics.Shader
 import android.net.ConnectivityManager
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -47,6 +51,7 @@ import io.github.burnout293.news.system.MorningReceiver
 import io.github.burnout293.news.system.Notices
 import io.github.burnout293.news.system.Planner
 import io.github.burnout293.news.system.VoiceService
+import io.github.burnout293.news.tiles.SavedTile
 import java.io.File
 import java.util.Locale
 import kotlinx.serialization.builtins.ListSerializer
@@ -339,17 +344,73 @@ class ScreensTest {
         val phone = ShadowTextToSpeech.getLastTextToSpeechInstance()
         Shadow.extract<ShadowTextToSpeech>(phone).onInitListener.onInit(TextToSpeech.SUCCESS)
         wait("Écoute en cours")
-        assertEquals(listOf(articles[0].title), said)
-        screen.runOnIdle { Shadow.extract<ShadowTextToSpeech>(phone).utteranceProgressListener.onDone("1/0") }
+        assertTrue("nothing is said before the service runs", said.isEmpty())
+        val service = Robolectric.buildService(VoiceService::class.java).create().startCommand(0, 1).get()
+        screen.waitUntil(5_000) { said == listOf(articles[0].title) }
+        screen.runOnIdle { Shadow.extract<ShadowTextToSpeech>(phone).utteranceProgressListener.onDone("2/0") }
         screen.waitUntil(5_000) { said.last() == "Un premier paragraphe inventé." }
         shot("22-ecoute")
-        val service = Robolectric.buildService(VoiceService::class.java).create().startCommand(0, 1).get()
         assertEquals(articles[0].title, shadowOf(service).lastForegroundNotification.extras.getString("android.title"))
         screen.onNodeWithContentDescription("Mettre en pause").performClick()
         wait("En pause")
         screen.onNodeWithContentDescription("Arrêter l’écoute").performClick()
         gone("En pause")
         assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test
+    fun quickTiles() {
+        start()
+        screen.onNodeWithContentDescription("Réglages").performClick()
+        screen.onNodeWithText("Choisir mes tuiles").performScrollTo().performClick()
+        wait("Un appui long sur une tuile")
+        app.tiles.mark(SavedTile::class.java, true)
+        wait("Ajoutée")
+        shot("23-tuiles")
+    }
+
+    @Test
+    fun pagesOfTheTiles() {
+        start()
+        wait(articles[0].title)
+        app.wish = NewsApp.Wish.DIGEST
+        scenario!!.onActivity { it.wanted.value = MainActivity.TITLES }
+        wait("Relever les titres")
+        wait("relevés à l’instant")
+        shot("24-titres")
+        scenario!!.onActivity { it.wanted.value = MainActivity.LISTEN }
+        wait("Écouter les 5 titres")
+        shot("25-ecouter")
+        scenario!!.onActivity { it.wanted.value = MainActivity.OFFLINE }
+        wait("Télécharger les articles")
+        screen.waitForIdle()
+        screen.onNodeWithText("Télécharger les articles").assertIsDisplayed()
+        shot("27-hors-ligne")
+        app.wish = NewsApp.Wish.MORNING
+        scenario!!.onActivity { it.wanted.value = MainActivity.MORNING }
+        screen.waitUntil(5_000) { app.store.config.value.brief }
+        screen.waitForIdle()
+        screen.onNodeWithText("Recevoir le résumé").assertIsDisplayed()
+    }
+
+    @Test
+    fun stoppedPageExplainsItself() {
+        start()
+        wait(articles[0].title)
+        tap(articles[0].title)
+        wait("site du média")
+        fun find(view: View): WebView? = view as? WebView ?: (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { find(group.getChildAt(it)) } }
+        scenario!!.onActivity { activity ->
+            val web = find(activity.window.decorView)!!
+            web.webViewClient.onRenderProcessGone(web, object : RenderProcessGoneDetail() {
+                override fun didCrash() = true
+                override fun rendererPriorityAtExit() = 0
+            })
+        }
+        wait("La page du média s’est arrêtée")
+        shot("26-arret")
+        tap("Recharger")
+        gone("La page du média s’est arrêtée")
     }
 
     @Test

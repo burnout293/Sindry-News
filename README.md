@@ -14,6 +14,7 @@ d'actualités de Sindry Launcher. Usage personnel, sans compte ni publicité.
 | **Hors connexion** | les articles se téléchargent en arrière-plan, texte et images |
 | **Le matin** | une notification avec les 5 titres principaux, ou le résumé de ton IA |
 | **Horaires calmes** | un thème disparaît aux heures choisies |
+| **Tuiles rapides** | cinq boutons dans le volet d'Android : écouter, résumé, hors ligne, à lire plus tard, point du matin |
 | **Et aussi** | articles enregistrés, recherche, sauvegarde dans un fichier, trois styles |
 
 ## Ton IA (facultatif)
@@ -30,6 +31,7 @@ Sans clé, *Envoyer mes actus à une appli* partage tes titres avec l'appli d'IA
 - Le regroupement compare les titres : il peut en manquer.
 - Certains téléphones retardent les notifications des applis peu utilisées. Si le résumé du matin
   arrive tard, autorise l'activité en arrière-plan de Sindry News dans les réglages d'Android.
+- *Écouter les infos* peut ouvrir l'appli : Android n'autorise pas toujours une appli fermée à parler.
 
 ## Autorisations
 
@@ -61,6 +63,7 @@ pas lire le fil. Elle n'est jamais dans les sources.
 | `data/` | toute la configuration, dans un seul fichier JSON |
 | `ai/` | résumé par l'IA de l'utilisateur, clé chiffrée |
 | `system/` | travail en arrière-plan, notifications, écoute, couleur du fond d'écran |
+| `tiles/` | tuiles rapides ; ne jamais renommer ces classes, la tuile disparaîtrait du volet |
 | `ui/` | pages, panneaux, style commun avec le launcher |
 | `FeedProvider.kt` | le lien avec le launcher ([contrat](docs/LAUNCHER.md)) |
 

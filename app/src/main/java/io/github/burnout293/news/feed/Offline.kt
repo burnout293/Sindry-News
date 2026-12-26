@@ -25,6 +25,9 @@ data class OfflineState(
     val ready: Set<String> = emptySet(),
     val at: Long = 0,
     val running: Boolean = false,
+    /** How many articles of [total] were gone through. */
+    val done: Int = 0,
+    val total: Int = 0,
 ) {
     fun has(article: Article) = fileName(article.link) in ready
 }
@@ -56,14 +59,17 @@ class Offline(context: Context, private val store: Store, private val pictures: 
 
     /** Keeps the first articles of the feed and all the saved ones, forgets the others. */
     suspend fun download(feed: List<Article>) = lock.withLock {
-        _state.update { it.copy(running = true) }
+        _state.update { it.copy(running = true, done = 0, total = 0) }
         try {
             withContext(Dispatchers.IO) {
                 val config = store.config.value
                 val saved = store.saved.value
                 val wanted = ((if (config.offline) feed.take(config.offlineCount) else emptyList()) + saved).distinctBy { it.link }
+                _state.update { it.copy(total = wanted.size) }
                 val gate = Semaphore(3)
-                coroutineScope { wanted.map { async { gate.withPermit { keep(it) } } }.awaitAll() }
+                coroutineScope { wanted.map { async { gate.withPermit { keep(it) }
+                    _state.update { it.copy(done = it.done + 1) }
+                } }.awaitAll() }
                 tidy(wanted)
                 stamp.writeText("")
                 stamp.setLastModified(System.currentTimeMillis())

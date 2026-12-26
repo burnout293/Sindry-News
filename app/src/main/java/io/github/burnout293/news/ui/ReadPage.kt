@@ -3,7 +3,6 @@ package io.github.burnout293.news.ui
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -81,6 +80,7 @@ fun ReadPage(screen: Screen.Read, runner: Runner) {
     var clean by rememberSaveable { mutableStateOf(screen.clean) }
     var web by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableIntStateOf(0) }
+    var crashed by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf<Page?>(null) }
     var failed by remember { mutableStateOf(false) }
     val isSaved = saved.any { it.link == article.link }
@@ -122,10 +122,22 @@ fun ReadPage(screen: Screen.Read, runner: Runner) {
         }
         Box(Modifier.fillMaxSize()) {
             // Kept underneath while the text is shown: coming back to it loses nothing.
-            if (!screen.clean || !clean || web != null) Site(article.link, Modifier.fillMaxSize().graphicsLayer { alpha = if (clean) 0f else 1f }, { web = it }, { progress = it })
-            if (!clean && progress < 100) LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth().height(2.dp), look.accent, look.sheet, gapSize = 0.dp, drawStopIndicator = {})
+            if (crashed) {
+                if (!clean) Crashed({ progress = 0; crashed = false }) { runner.browse(article.link) }
+            } else if (!screen.clean || !clean || web != null) Site(article.link, Modifier.fillMaxSize().graphicsLayer { alpha = if (clean) 0f else 1f }, { web = it }, { progress = it }, { crashed = true })
+            if (!clean && !crashed && progress < 100) LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth().height(2.dp), look.accent, look.sheet, gapSize = 0.dp, drawStopIndicator = {})
             if (clean) Box(Modifier.fillMaxSize().background(look.sheet)) { Clean(article, page, failed, runner) }
         }
+    }
+}
+
+/** Android stopped the engine that draws web pages, often for lack of memory. */
+@Composable
+private fun Crashed(onAgain: () -> Unit, onBrowser: () -> Unit) = Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Hint("La page du média s’est arrêtée. Ton téléphone manque peut-être de mémoire.")
+    Flow {
+        PillButton("Recharger", main = true, onClick = onAgain)
+        PillButton("Ouvrir dans le navigateur", glyph = R.drawable.g_globe, onClick = onBrowser)
     }
 }
 
@@ -179,7 +191,7 @@ private fun Clean(article: Article, page: Page?, failed: Boolean, runner: Runner
 /** The page of the medium, as it is on its site. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun Site(link: String, modifier: Modifier, onReady: (WebView?) -> Unit, onProgress: (Int) -> Unit) = AndroidView(
+private fun Site(link: String, modifier: Modifier, onReady: (WebView?) -> Unit, onProgress: (Int) -> Unit, onCrash: () -> Unit) = AndroidView(
     factory = { context ->
         WebView(context).apply {
             // News sites do not work without it. Files of the phone stay out of reach.
@@ -209,9 +221,8 @@ private fun Site(link: String, modifier: Modifier, onReady: (WebView?) -> Unit, 
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     // Out of memory: the app stays, the page goes.
-                    (view.parent as? ViewGroup)?.removeView(view)
                     onReady(null)
-                    onProgress(100)
+                    onCrash()
                     return true
                 }
             }

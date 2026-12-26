@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,9 +57,16 @@ fun SettingsPage(activity: MainActivity, runner: Runner) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asked++ }
     val canNotify = remember(returns, asked) { Notices.allowed(activity) }
 
+    val scroll = rememberScrollState()
+    LaunchedEffect(shell.askToNotify) {
+        if (!shell.askToNotify) return@LaunchedEffect
+        shell.askToNotify = false
+        if (!canNotify && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     Column(Modifier.fillMaxSize()) {
         TopBar("Réglages") { shell.back() }
-        Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = bottomRoom())) {
+        Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(start = 18.dp, end = 18.dp, bottom = bottomRoom())) {
             Section("Thèmes", "Ceux que tu vois en haut du fil et dans le launcher.") {
                 Flow {
                     Theme.entries.forEach { theme ->
@@ -82,7 +90,7 @@ fun SettingsPage(activity: MainActivity, runner: Runner) {
                 Removables(config.followed, "Aucun. Touche les trois points d’un article, puis « Suivre un sujet ».", { it }, runner::unfollow)
             }
             Section("Ouvrir un article") { Choices(Opening.entries.map { it to it.label }, config.opening) { opening -> runner.edit { it.copy(opening = opening) } } }
-            Section("Lecture hors connexion", "Les articles se téléchargent en arrière-plan, texte et images. Tes articles enregistrés sont toujours gardés.") {
+            Section("Lecture hors connexion", "Les articles se téléchargent en arrière-plan, texte et images. Tes articles enregistrés sont toujours gardés.", Modifier.spot(MainActivity.OFFLINE, scroll)) {
                 SwitchLine("Télécharger les articles", config.offline) { on -> runner.edit { it.copy(offline = on) } }
                 if (config.offline) {
                     Hint("Connexion utilisée", Modifier.padding(vertical = 8.dp))
@@ -126,7 +134,7 @@ fun SettingsPage(activity: MainActivity, runner: Runner) {
                 Removables(config.calm, "Aucun horaire.", { it.label }) { calm -> runner.edit { it.copy(calm = it.calm - calm) } }
                 PillButton("Ajouter un horaire", Modifier.padding(top = 10.dp), R.drawable.g_plus) { shell.show(Sheet.NewCalm()) }
             }
-            Section("Résumé du matin", "Une notification par jour avec les 5 titres principaux. Ton téléphone peut la retarder un peu.") {
+            Section("Résumé du matin", "Une notification par jour avec les 5 titres principaux. Ton téléphone peut la retarder un peu.", Modifier.spot(MainActivity.MORNING, scroll)) {
                 SwitchLine("Recevoir le résumé", config.brief) { on ->
                     runner.edit { it.copy(brief = on) }
                     if (on && !canNotify && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -163,6 +171,9 @@ fun SettingsPage(activity: MainActivity, runner: Runner) {
                 Removables(config.blocked, "Aucune source bloquée.", { it }) { name -> runner.edit { it.copy(blocked = it.blocked - name) } }
             }
             Section("Apparence") { Choices(LookStyle.entries.map { it to it.label }, config.style) { style -> runner.edit { it.copy(style = style) } } }
+            Section("Tuiles rapides", "Des boutons dans le volet d’Android, à côté du Wi-Fi et du mode avion.") {
+                PillButton("Choisir mes tuiles", glyph = R.drawable.g_plus) { shell.go(Screen.QuickTiles) }
+            }
             Section("Sauvegarde", "Sources, catégories, tags, mots et horaires dans un fichier. Ta clé d’IA n’y est pas.") {
                 Flow {
                     PillButton("Exporter", glyph = R.drawable.g_download) { export.launch("sindry-news.json") }
