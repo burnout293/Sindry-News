@@ -197,6 +197,18 @@ class TilesTest {
     }
 
     @Test
+    fun drawnAsSoonAsAdded() {
+        for (type in listOf(ListenTile::class.java to "5 titres", DigestTile::class.java to "À préparer", SavedTile::class.java to "Vide")) {
+            val tile = Robolectric.buildService(type.first).create().get()
+            tile.onTileAdded()
+            settle()
+            assertEquals(type.second, tile.says())
+            assertEquals(app.tiles.name(type.first), tile.qsTile.label.toString())
+            assertEquals(Tile.STATE_INACTIVE, tile.qsTile.state)
+        }
+    }
+
+    @Test
     fun rememberedWhenAddedAndRemoved() {
         val tile = tile(SavedTile::class.java)
         assertTrue(SavedTile::class.java.name in app.tiles.added.value)

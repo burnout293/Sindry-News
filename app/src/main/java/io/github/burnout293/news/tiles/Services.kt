@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -34,7 +35,12 @@ abstract class NewsTile : TileService() {
         app.tiles.follow()
     }
 
-    override fun onTileAdded() = app.tiles.mark(javaClass, true)
+    override fun onTileAdded() {
+        app.tiles.mark(javaClass, true)
+        // Drawn at once: Android listens to an active tile only when asked, and it would stay blank until then.
+        app.scope.launch { show(faces().first()) }
+    }
+
     override fun onTileRemoved() = app.tiles.mark(javaClass, false)
 
     override fun onStartListening() {
