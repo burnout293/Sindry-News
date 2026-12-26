@@ -40,6 +40,7 @@ import io.github.burnout293.news.data.Order
 import io.github.burnout293.news.data.ReadStyle
 import io.github.burnout293.news.data.Theme
 import io.github.burnout293.news.data.clock
+import io.github.burnout293.news.data.showing
 import io.github.burnout293.news.feed.Tags
 import io.github.burnout293.news.system.Notices
 import kotlinx.coroutines.launch
@@ -71,7 +72,7 @@ fun SettingsPage(activity: MainActivity, runner: Runner) {
                 Flow {
                     Theme.entries.forEach { theme ->
                         val on = theme !in config.hiddenThemes
-                        Chip(theme.label, on, Role.Checkbox) { runner.edit { it.copy(hiddenThemes = if (on) it.hiddenThemes + theme else it.hiddenThemes - theme) } }
+                        Chip(theme.label, on, Role.Checkbox) { runner.edit { it.showing(theme, !on) } }
                     }
                 }
             }

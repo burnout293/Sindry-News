@@ -58,6 +58,9 @@ class NewsApp : Application() {
     /** The main titles, the last time they were asked for. */
     val titles: StateFlow<Summary?> get() = gathered.value
 
+    /** What the launcher asks for. */
+    val remote by lazy { Remote(this) }
+
     val tiles by lazy { Tiles(this) }
 
     /** True from the touch on the tile until the articles are on the phone. */

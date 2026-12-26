@@ -14,6 +14,7 @@ d'actualités de Sindry Launcher. Usage personnel, sans compte ni publicité.
 | **Hors connexion** | les articles se téléchargent en arrière-plan, texte et images |
 | **Le matin** | une notification avec les 5 titres principaux, ou le résumé de ton IA |
 | **Horaires calmes** | un thème disparaît aux heures choisies |
+| **Dans le launcher** | plus ou moins d'articles comme celui-ci, masquer une source, choisir les thèmes, actualiser |
 | **Tuiles rapides** | cinq boutons dans le volet d'Android : écouter, résumé, hors ligne, à lire plus tard, point du matin |
 | **Et aussi** | articles enregistrés, recherche, sauvegarde dans un fichier, trois styles |
 

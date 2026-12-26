@@ -5,6 +5,8 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
+import android.util.Log
 import io.github.burnout293.news.feed.Scope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -32,6 +34,19 @@ class FeedProvider : ContentProvider() {
         }
         rows.setNotificationUri(context?.contentResolver, uri)
         return rows
+    }
+
+    /** The options of the launcher. Android does not check the permission of the manifest here: this does, first. */
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        val here = context ?: return null
+        here.enforceCallingPermission("${here.packageName}.READ", null)
+        val app = here.applicationContext as? NewsApp ?: return null
+        return try {
+            runBlocking { app.remote.answer(method, arg, extras) }
+        } catch (e: RuntimeException) {
+            Log.w("FeedProvider", "Request refused: $method", e) // Extras this app cannot read, for one.
+            Remote.refused("Sindry News n’a pas compris la demande.")
+        }
     }
 
     override fun getType(uri: Uri) = "vnd.android.cursor.dir/vnd.sindry.article"

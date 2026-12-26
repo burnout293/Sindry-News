@@ -11,13 +11,16 @@ import io.github.burnout293.news.data.Config
 import io.github.burnout293.news.data.Opening
 import io.github.burnout293.news.data.OwnSource
 import io.github.burnout293.news.data.Theme
+import io.github.burnout293.news.data.blocking
+import io.github.burnout293.news.data.following
+import io.github.burnout293.news.data.less
+import io.github.burnout293.news.data.more
 import io.github.burnout293.news.feed.Article
 import io.github.burnout293.news.feed.Catalog
 import io.github.burnout293.news.feed.Discovery
 import io.github.burnout293.news.feed.Page
 import io.github.burnout293.news.feed.Scope
 import io.github.burnout293.news.feed.Source
-import io.github.burnout293.news.feed.Tags
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -91,21 +94,18 @@ class Runner(private val activity: MainActivity, private val app: NewsApp, priva
     fun use(tags: List<String>, use: TagUse) {
         val was = config
         val n = tags.size
-        val keys = tags.map(Tags::key).toSet()
-        fun List<String>.plus() = (this + tags).distinctBy(Tags::key)
-        fun List<String>.minus() = filter { Tags.key(it) !in keys }
         leaveArticle()
         when (use) {
             TagUse.FOLLOW -> {
-                edit { it.copy(followed = it.followed.plus()) }
+                edit { it.following(tags) }
                 shell.say(if (n > 1) "$n sujets suivis" else "1 sujet suivi") { edit { it.copy(followed = was.followed) } }
             }
             TagUse.LESS -> {
-                edit { it.copy(muted = it.muted.plus(), boosted = it.boosted.minus()) }
+                edit { it.less(tags) }
                 shell.say(if (n > 1) "$n tags masqués" else "1 tag masqué") { edit { it.copy(muted = was.muted, boosted = was.boosted) } }
             }
             TagUse.MORE -> {
-                edit { it.copy(boosted = it.boosted.plus(), muted = it.muted.minus()) }
+                edit { it.more(tags) }
                 shell.say(if (n > 1) "$n tags mis en avant" else "1 tag mis en avant") { edit { it.copy(muted = was.muted, boosted = was.boosted) } }
             }
         }
@@ -119,7 +119,7 @@ class Runner(private val activity: MainActivity, private val app: NewsApp, priva
     fun block(article: Article) {
         val was = config
         leaveArticle()
-        edit { it.copy(blocked = (it.blocked + article.source).distinct()) }
+        edit { it.blocking(article.source) }
         shell.say("${article.source} est bloqué") { edit { it.copy(blocked = was.blocked) } }
     }
 
