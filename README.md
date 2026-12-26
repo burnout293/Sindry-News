@@ -15,7 +15,7 @@ d'actualités de Sindry Launcher. Usage personnel, sans compte ni publicité.
 | **Le matin** | une notification avec les 5 titres principaux, ou le résumé de ton IA |
 | **Horaires calmes** | un thème disparaît aux heures choisies |
 | **Dans le launcher** | plus ou moins d'articles comme celui-ci, masquer une source, choisir les thèmes, actualiser |
-| **Tuiles rapides** | cinq boutons dans le volet d'Android : écouter, résumé, hors ligne, à lire plus tard, point du matin |
+| **Tuiles rapides** | cinq boutons dans le volet d'Android : infos audio, résumé, trajet hors ligne, à lire, infos du matin |
 | **Et aussi** | articles enregistrés, recherche, sauvegarde dans un fichier, trois styles |
 
 ## Ton IA (facultatif)
@@ -32,7 +32,7 @@ Sans clé, *Envoyer mes actus à une appli* partage tes titres avec l'appli d'IA
 - Le regroupement compare les titres : il peut en manquer.
 - Certains téléphones retardent les notifications des applis peu utilisées. Si le résumé du matin
   arrive tard, autorise l'activité en arrière-plan de Sindry News dans les réglages d'Android.
-- *Écouter les infos* peut ouvrir l'appli : Android n'autorise pas toujours une appli fermée à parler.
+- *Infos audio* peut ouvrir l'appli : Android n'autorise pas toujours une appli fermée à parler.
 
 ## Autorisations
 

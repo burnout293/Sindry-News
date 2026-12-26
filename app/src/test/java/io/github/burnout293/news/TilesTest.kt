@@ -65,7 +65,7 @@ class TilesTest {
     fun namesAreShortAndTilesDeclared() {
         assertEquals(5, Tiles.all.size)
         for (tile in Tiles.all) {
-            assertTrue(app.getString(tile.name).length <= 18)
+            assertTrue(app.getString(tile.name).length <= 13)
             val info = app.packageManager.getServiceInfo(ComponentName(app, tile.type), android.content.pm.PackageManager.GET_META_DATA)
             assertEquals("android.permission.BIND_QUICK_SETTINGS_TILE", info.permission)
             assertTrue(info.exported)
@@ -87,7 +87,7 @@ class TilesTest {
         assertTrue(tile.isOn())
         tile.onClick()
         settle()
-        assertEquals("En pause", tile.says())
+        assertEquals("Pause", tile.says())
         tile.onClick()
         settle()
         assertTrue(tile.isOn())
@@ -106,7 +106,7 @@ class TilesTest {
             settle()
         }
         settle()
-        assertEquals("Aucun article", tile.says())
+        assertEquals("Vide", tile.says())
         assertEquals(MainActivity.LISTEN, opened())
     }
 
@@ -134,7 +134,7 @@ class TilesTest {
         val manager = app.getSystemService(ConnectivityManager::class.java)
         val jobs = app.getSystemService(JobScheduler::class.java)
         val tile = tile(TripTile::class.java)
-        assertEquals("Rien de prêt", tile.says())
+        assertEquals("Vide", tile.says())
         assertTrue("the pretend phone is on mobile data", manager.isActiveNetworkMetered)
         tile.onClick()
         assertEquals(MainActivity.OFFLINE, opened())
@@ -143,18 +143,18 @@ class TilesTest {
         tile.onClick()
         settle()
         assertNotNull(jobs.getPendingJob(Planner.TRIP))
-        assertEquals("Préparation", tile.says())
+        assertEquals("En cours", tile.says())
         assertTrue(tile.isOn())
         app.trip.value = false
         shadowOf(manager).networkCallbacks.toList().forEach { it.onLost(ShadowNetwork.newInstance(1)) }
         settle()
-        assertEquals("Pas de réseau", tile.says())
+        assertEquals("Réseau absent", tile.says())
     }
 
     @Test
     fun savedCountsAndKeepsSecretsWhenLocked() {
         val tile = tile(SavedTile::class.java)
-        assertEquals("Rien pour le moment", tile.says())
+        assertEquals("Vide", tile.says())
         app.store.toggleSaved(Article("Un", "A", "a", "https://example.org/1", 1, theme = Theme.FRANCE))
         settle()
         assertEquals("1 article", tile.says())
@@ -164,12 +164,24 @@ class TilesTest {
         tile.onStartListening()
         settle()
         assertNull(tile.says())
+        tile.onClick()
+        shadowOf(tile).setLocked(false)
+        ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("the list opens once unlocked", MainActivity.SAVED, opened())
+    }
+
+    @Test
+    fun androidIsOnlyToldOfRealChanges() {
+        val face = Tiles.digestFace(app)
+        val notes = app.getSharedPreferences("tiles", 0)
+        tile(DigestTile::class.java).onStopListening()
+        assertEquals("kept for the next start", app.getString(R.string.tile_digest) + face, notes.getString(DigestTile::class.java.name, null))
     }
 
     @Test
     fun morningAsksThenSwitches() {
         val tile = tile(MorningTile::class.java)
-        assertEquals("À autoriser", tile.says())
+        assertEquals("Bloqué", tile.says())
         tile.onClick()
         assertEquals(MainActivity.MORNING, opened())
         assertFalse(app.store.config.value.brief)
@@ -177,7 +189,7 @@ class TilesTest {
         tile.onStartListening()
         tile.onClick()
         settle()
-        assertEquals("À 07:30", tile.says())
+        assertEquals("07:30", tile.says())
         assertTrue(tile.isOn())
         app.store.edit { it.copy(brief = false) }
         settle()

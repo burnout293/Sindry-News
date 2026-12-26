@@ -85,7 +85,7 @@ fun ListenPage(runner: Runner) {
     val problem by voice.problem.collectAsState()
     val state by voice.state.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        TopBar("Écouter les infos") { shell.back() }
+        TopBar("Infos audio") { shell.back() }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = bottomRoom())) {
             Hint("Sindry News lit les 5 titres principaux avec la voix de ton téléphone, même écran éteint.")
             problem?.let {

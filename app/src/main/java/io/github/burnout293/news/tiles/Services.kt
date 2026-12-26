@@ -13,11 +13,13 @@ import io.github.burnout293.news.data.clock
 import io.github.burnout293.news.system.Notices
 import io.github.burnout293.news.system.Planner
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the five tiles share. */
 abstract class NewsTile : TileService() {
@@ -52,16 +54,29 @@ abstract class NewsTile : TileService() {
 
     private fun show(face: Face) {
         val tile = qsTile ?: return
+        tile.label = app.tiles.name(javaClass)
         tile.state = if (face.on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= 29) tile.subtitle = face.detail
         if (Build.VERSION.SDK_INT >= 30) tile.stateDescription = face.detail
         tile.updateTile()
+        app.tiles.shown(javaClass, face)
     }
 
     protected fun open(page: String, wish: NewsApp.Wish? = null) {
         app.wish = wish
         if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(Notices.open(this, page))
         else collapse(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN).putExtra(MainActivity.PAGE, page))
+    }
+
+    /** Runs [action] once the phone is really unlocked: before that, the panel would stay open over the page. */
+    protected fun unlocked(action: () -> Unit) {
+        if (!isLocked) return action()
+        unlockAndRun {
+            app.scope.launch {
+                withTimeoutOrNull(3_000) { while (isLocked) delay(50) }
+                action()
+            }
+        }
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
@@ -90,14 +105,13 @@ class DigestTile : NewsTile() {
 
     override fun onClick() {
         val config = app.store.config.value
-        val go = Runnable {
+        unlocked {
             when {
                 !Tiles.usesAi(config) -> open(MainActivity.TITLES, NewsApp.Wish.DIGEST)
                 config.ai == null -> open(MainActivity.AI)
                 else -> open(MainActivity.SUMMARY, NewsApp.Wish.DIGEST)
             }
         }
-        if (isLocked) unlockAndRun(go) else go.run()
     }
 }
 
@@ -106,11 +120,11 @@ class TripTile : NewsTile() {
     override fun faces() = combine(app.trip, app.offline.state, app.online, app.store.config) { trip, offline, online, config ->
         val n = offline.ready.size
         when {
-            (trip || offline.running) && offline.total > 0 -> Face(true, "${offline.done} sur ${offline.total}")
-            trip || offline.running -> Face(true, "Préparation")
-            !online -> Face(false, "Pas de réseau")
+            (trip || offline.running) && offline.total > 0 -> Face(true, "${offline.done}/${offline.total}")
+            trip || offline.running -> Face(true, "En cours")
+            !online -> Face(false, "Réseau absent")
             !config.offline -> Face(false, "À activer")
-            else -> Face(false, if (n > 1) "$n articles prêts" else if (n == 1) "1 article prêt" else "Rien de prêt")
+            else -> Face(false, if (n > 1) "$n articles" else if (n == 1) "1 article" else "Vide")
         }
     }
 
@@ -138,18 +152,18 @@ class TripTile : NewsTile() {
 /** Opens the saved articles. How many there are is nobody's business on a locked screen. */
 class SavedTile : NewsTile() {
     override fun faces() = app.store.saved.map { list ->
-        Face(false, if (isLocked) null else if (list.isEmpty()) "Rien pour le moment" else if (list.size > 1) "${list.size} articles" else "1 article")
+        Face(false, if (isLocked) null else if (list.isEmpty()) "Vide" else if (list.size > 1) "${list.size} articles" else "1 article")
     }
 
-    override fun onClick() = if (isLocked) unlockAndRun { open(MainActivity.SAVED) } else open(MainActivity.SAVED)
+    override fun onClick() = unlocked { open(MainActivity.SAVED) }
 }
 
 /** Switches the morning notification. */
 class MorningTile : NewsTile() {
     override fun faces() = app.store.config.map { config ->
         when {
-            !Notices.allowed(app) -> Face(false, "À autoriser")
-            config.brief -> Face(true, "À " + clock(config.briefAt))
+            !Notices.allowed(app) -> Face(false, "Bloqué")
+            config.brief -> Face(true, clock(config.briefAt))
             else -> Face(false, "Coupé")
         }
     }

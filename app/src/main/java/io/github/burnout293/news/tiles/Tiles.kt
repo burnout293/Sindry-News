@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** What a tile shows. */
+/** What a tile shows. Some phones cut [detail] after 6 letters: what matters comes first. */
 data class Face(val on: Boolean, val detail: String?)
 
 /** A quick tile: [page] is where a long press leads. [active] ones are told when to change, the others look each time the panel opens. */
@@ -42,6 +42,14 @@ class Tiles(private val app: NewsApp) {
         notes.edit { putStringSet("added", _added.value) }
     }
 
+    /** Remembers what a tile shows, even once the app is closed. */
+    fun shown(type: Class<*>, face: Face) = notes.edit { putString(type.name, trace(type, face)) }
+
+    /** The name counts too: Android keeps the old one after an update of the app. */
+    private fun trace(type: Class<*>, face: Face) = name(type) + face
+
+    fun name(type: Class<*>): String = app.getString(all.first { it.type == type }.name)
+
     /** Asks Android to redraw the active tiles whenever what they show changes. */
     fun follow() {
         if (following) return
@@ -49,7 +57,9 @@ class Tiles(private val app: NewsApp) {
         val listen = combine(app.voice.state, app.voice.problem) { _, _ -> listenFace(app) }
         val digest = combine(app.store.config, app.summary, app.titles) { _, _, _ -> digestFace(app) }
         for ((type, faces) in listOf(ListenTile::class.java to listen, DigestTile::class.java to digest)) app.scope.launch {
-            faces.distinctUntilChanged().collect {
+            faces.distinctUntilChanged().collect { face ->
+                // Never without a reason: Android may leave a tile grey when it is asked during an update of the app.
+                if (type.name !in added.value || notes.getString(type.name, null) == trace(type, face)) return@collect
                 try {
                     TileService.requestListeningState(app, ComponentName(app, type))
                 } catch (e: RuntimeException) {
@@ -68,7 +78,7 @@ class Tiles(private val app: NewsApp) {
             QuickTile(MorningTile::class.java, R.string.tile_morning, R.drawable.g_sunrise, "Active ou coupe la notification du matin.", MainActivity.MORNING, false),
         )
 
-        private val WHEN = DateTimeFormatter.ofPattern("d/MM 'à' HH:mm")
+        private val WHEN = DateTimeFormatter.ofPattern("HH:mm, d/MM")
 
         /** A date and not "yesterday": the tile can stay unchanged for days. */
         fun moment(time: Long, zone: ZoneId = ZoneId.systemDefault()): String = WHEN.format(Instant.ofEpochMilli(time).atZone(zone))
@@ -76,9 +86,9 @@ class Tiles(private val app: NewsApp) {
         fun listenFace(app: NewsApp): Face {
             val now = app.voice.state.value
             return when {
-                now?.playing == true -> Face(true, "Lecture en cours")
-                now != null -> Face(false, "En pause")
-                app.voice.problem.value != null -> Face(false, if (app.voice.problem.value?.voice == true) "Voix à régler" else "Aucun article")
+                now?.playing == true -> Face(true, "Lecture")
+                now != null -> Face(false, "Pause")
+                app.voice.problem.value != null -> Face(false, if (app.voice.problem.value?.voice == true) "Voix à régler" else "Vide")
                 else -> Face(false, "5 titres")
             }
         }
@@ -89,7 +99,7 @@ class Tiles(private val app: NewsApp) {
             val config = app.store.config.value
             if (usesAi(config) && config.ai == null) return Face(false, "IA à ajouter")
             val last = if (usesAi(config)) app.summary.value else app.titles.value
-            return Face(false, last?.let { "Le " + moment(it.at) } ?: "À préparer")
+            return Face(false, last?.let { moment(it.at) } ?: "À préparer")
         }
     }
 }
