@@ -31,7 +31,7 @@ object Reader {
             "abonnement|popin|modal|banner|partag|read-more|readmore|a-lire|author-bio|toolbar|menu|playlist|skip-link|\\btags?\\b|metadata|copyright|a2a_",
         RegexOption.IGNORE_CASE,
     )
-    private val ASIDE = Regex("^(lire aussi|à lire aussi|a lire aussi|lire également|à voir aussi|voir aussi|publicité|la suite après|cet article est réservé|partager|écouter l)", RegexOption.IGNORE_CASE)
+    private val ASIDE = Regex("^(lire aussi|à lire aussi|a lire aussi|lire également|à voir aussi|voir aussi|publicité|la suite après|cet article est réservé|partager|écouter l|une extension de votre navigateur semble bloquer)", RegexOption.IGNORE_CASE)
 
     fun read(html: ByteArray, article: Article): Page = read(Jsoup.parse(ByteArrayInputStream(html), null, article.link), article)
 

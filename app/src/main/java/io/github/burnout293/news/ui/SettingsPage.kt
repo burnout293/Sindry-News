@@ -54,17 +54,9 @@ fun SettingsPage(activity: MainActivity, runner: Runner) {
     val returns by activity.returns.collectAsState()
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(runner::export) }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(runner::restore) }
-    var asked by remember { mutableIntStateOf(0) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asked++ }
-    val canNotify = remember(returns, asked) { Notices.allowed(activity) }
+    val canNotify = remember(returns) { Notices.allowed(activity) }
 
     val scroll = rememberScrollState()
-    LaunchedEffect(shell.askToNotify) {
-        if (!shell.askToNotify) return@LaunchedEffect
-        shell.askToNotify = false
-        if (!canNotify && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
-
     Column(Modifier.fillMaxSize()) {
         TopBar("Réglages") { shell.back() }
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(start = 18.dp, end = 18.dp, bottom = bottomRoom())) {
@@ -136,26 +128,11 @@ fun SettingsPage(activity: MainActivity, runner: Runner) {
                 Removables(config.calm, "Aucun horaire.", { it.label }) { calm -> runner.edit { it.copy(calm = it.calm - calm) } }
                 PillButton("Ajouter un horaire", Modifier.padding(top = 10.dp), R.drawable.g_plus) { shell.show(Sheet.NewCalm()) }
             }
-            Section("Résumé du matin", "Une notification par jour avec les 5 titres principaux. Ton téléphone peut la retarder un peu.", Modifier.spot(MainActivity.MORNING, scroll)) {
-                SwitchLine("Recevoir le résumé", config.brief) { on ->
-                    runner.edit { it.copy(brief = on) }
-                    if (on && !canNotify && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-                if (config.brief) {
-                    if (!canNotify) {
-                        Text("Android bloque les notifications de Sindry News : tu ne recevras rien.", Modifier.padding(vertical = 6.dp), style = Type.small)
-                        PillButton("Autoriser les notifications", Modifier.padding(bottom = 8.dp)) {
-                            runner.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName), "Réglage introuvable sur ce téléphone")
-                        }
-                    }
-                    ValueLine("Heure", clock(config.briefAt)) { shell.show(Sheet.Hour("Heure du résumé", config.briefAt) { at -> runner.edit { it.copy(briefAt = at) } }) }
-                    Hint("Contenu", Modifier.padding(vertical = 8.dp))
-                    Choices(BriefKind.entries.map { it to it.label }, config.briefKind) { kind ->
-                        runner.edit { it.copy(briefKind = kind) }
-                        if (kind == BriefKind.AI && config.ai == null) shell.say("Ajoute ton IA plus bas pour recevoir son résumé")
-                    }
-                    Hint("Si l’IA ne répond pas, tu reçois les 5 titres.", Modifier.padding(top = 8.dp))
-                }
+            Section("Notifications", "Choisis ce qui a le droit de te déranger, et quand.") {
+                val on = noticesOn(config)
+                Text(if (on.isEmpty()) "Aucune n’est active." else "Actives : " + on.joinToString(", ") { it.label.replaceFirstChar(Char::lowercase) } + ".", Modifier.padding(bottom = 10.dp), style = Type.body)
+                if (on.isNotEmpty() && !canNotify) Text("Android les bloque : tu ne recevras rien.", Modifier.padding(bottom = 10.dp), style = Type.body)
+                PillButton("Régler mes notifications", glyph = R.drawable.g_settings) { shell.go(Screen.Notices) }
             }
             Section("Mon IA", "Facultatif. Ton IA résume ton fil, avec ta propre clé.") {
                 Removables(listOfNotNull(config.ai), "Aucune IA pour le moment.", { "${it.label}, ${it.model}" }) {
@@ -173,8 +150,14 @@ fun SettingsPage(activity: MainActivity, runner: Runner) {
                 Removables(config.blocked, "Aucune source bloquée.", { it }) { name -> runner.edit { it.copy(blocked = it.blocked - name) } }
             }
             Section("Apparence") { Choices(LookStyle.entries.map { it to it.label }, config.style) { style -> runner.edit { it.copy(style = style) } } }
-            Section("Tuiles rapides", "Des boutons dans le volet d’Android, à côté du Wi-Fi et du mode avion.") {
-                PillButton("Choisir mes tuiles", glyph = R.drawable.g_plus) { shell.go(Screen.QuickTiles) }
+            Section("Tuile rapide", "« Télécharger les actus » se place dans le volet d’Android, à côté du Wi-Fi. Un appui télécharge les derniers articles pour les lire sans réseau.") {
+                val added by app.tiles.added.collectAsState()
+                var manual by remember { mutableStateOf(Build.VERSION.SDK_INT < 33) }
+                if (added) Text("Elle est dans ton volet.", style = Type.body)
+                else {
+                    if (manual) Text("Ouvre le volet d’Android en entier et touche le crayon. Fais ensuite glisser la tuile « Télécharger les actus » parmi les autres.", style = Type.body)
+                    else if (Build.VERSION.SDK_INT >= 33) PillButton("Ajouter la tuile", glyph = R.drawable.g_plus) { app.tiles.ask(activity) { there -> if (there) app.tiles.mark(true) else manual = true } }
+                }
             }
             Section("Sauvegarde", "Sources, catégories, tags, mots et horaires dans un fichier. Ta clé d’IA n’y est pas.") {
                 Flow {

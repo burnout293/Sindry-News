@@ -183,50 +183,21 @@ class Runner(private val activity: MainActivity, private val app: NewsApp, priva
         return true
     }
 
-    /* Pages asked for by a notification or a tile */
+    /* Pages asked for by a notification or the tile */
 
     fun visit(page: String) {
-        val wish = app.wish
-        app.wish = null
         when (page) {
-            MainActivity.SUMMARY -> {
-                shell.go(Screen.Digest())
-                if (wish == NewsApp.Wish.DIGEST) summarize()
-            }
-            MainActivity.TITLES -> {
-                shell.go(Screen.Digest(titles = true))
-                if (wish == NewsApp.Wish.DIGEST) gather()
-            }
-            MainActivity.SAVED -> shell.go(Screen.Saved)
-            MainActivity.LISTEN -> {
-                shell.go(Screen.Listen)
-                if (wish == NewsApp.Wish.LISTEN) listenToNews()
-            }
-            MainActivity.AI -> shell.go(Screen.MyAi)
-            MainActivity.TILES -> shell.go(Screen.QuickTiles)
-            MainActivity.OFFLINE, MainActivity.MORNING -> {
+            MainActivity.SUMMARY -> shell.go(Screen.Digest)
+            MainActivity.OFFLINE -> {
                 shell.go(Screen.Settings)
                 shell.spot = page
-                if (wish == NewsApp.Wish.MORNING) {
-                    edit { it.copy(brief = true) }
-                    shell.askToNotify = true
-                }
             }
-        }
-    }
-
-    fun listenToNews() {
-        if (!app.voice.startNews(app, shell::say)) shell.say("Android a refusé la lecture. Réessaie.")
-    }
-
-    fun gather() {
-        if (shell.summarizing) return
-        shell.summarizing = true
-        app.scope.launch {
-            try {
-                if (!app.gather()) shell.say("Aucun article pour le moment")
-            } finally {
-                shell.summarizing = false
+            else -> if (page.startsWith(MainActivity.ARTICLE)) app.scope.launch {
+                app.news.awaitLoaded()
+                val link = page.removePrefix(MainActivity.ARTICLE)
+                // Only an article of the feed: any app can ask for a page.
+                val article = app.news.state.value.articles.find { it.link == link }
+                if (article == null) shell.say("Cet article n’est plus dans ton fil") else open(article)
             }
         }
     }
@@ -237,7 +208,7 @@ class Runner(private val activity: MainActivity, private val app: NewsApp, priva
         if (!app.online.value) return shell.say("Pas de connexion")
         app.scope.launch {
             app.news.refresh()
-            app.download()
+            app.downloadAsked()
             val now = app.offline.state.value
             shell.say(if (now.ready.isEmpty() && now.problem != null) "Aucun article téléchargé" else "Articles téléchargés")
         }

@@ -12,10 +12,10 @@ d'actualités de Sindry Launcher. Usage personnel, sans compte ni publicité.
 | **Tri par tags** | *Plus* ou *Moins d'articles comme celui-ci*, suivre un sujet, bloquer un mot ou un média |
 | **Lecture** | dans l'appli, résumé d'abord ou navigateur ; mode lecture épuré ; écoute à voix haute |
 | **Hors connexion** | les articles se téléchargent en arrière-plan, texte et images |
-| **Le matin** | une notification avec les 5 titres principaux, ou le résumé de ton IA |
+| **Notifications** | résumé du matin (5 titres ou ton IA), infos importantes, sujets suivis, médias choisis, téléchargement ; chacune se coupe, avec heures calmes et limite par jour |
 | **Horaires calmes** | un thème disparaît aux heures choisies |
 | **Dans le launcher** | plus ou moins d'articles comme celui-ci, masquer une source, choisir les thèmes, actualiser |
-| **Tuiles rapides** | cinq boutons dans le volet d'Android : infos audio, résumé, trajet hors ligne, à lire, infos du matin |
+| **Tuile rapide** | *Télécharger les actus*, dans le volet d'Android, pour lire sans réseau |
 | **Et aussi** | articles enregistrés, recherche, sauvegarde dans un fichier, trois styles |
 
 ## Ton IA (facultatif)
@@ -32,14 +32,15 @@ Sans clé, *Envoyer mes actus à une appli* partage tes titres avec l'appli d'IA
 - Le regroupement compare les titres : il peut en manquer.
 - Certains téléphones retardent les notifications des applis peu utilisées. Si le résumé du matin
   arrive tard, autorise l'activité en arrière-plan de Sindry News dans les réglages d'Android.
-- *Infos audio* peut ouvrir l'appli : Android n'autorise pas toujours une appli fermée à parler.
+- Les notifications d'articles arrivent avec un peu de retard : l'appli regarde environ une fois par heure,
+  et Android peut espacer encore. *Infos importantes* veut dire que 3 de tes médias parlent du même événement.
 
 ## Autorisations
 
 | Autorisation | Pour quoi | Demandée |
 |---|---|---|
 | Internet | lire les médias choisis et, si tu en ajoutes une, ton IA | |
-| Notifications | le résumé du matin | quand tu l'actives |
+| Notifications | celles que tu choisis | quand tu en actives une |
 | Démarrage, service au premier plan | garder le résumé après un redémarrage, écouter écran éteint | |
 
 ## Construire
@@ -64,7 +65,7 @@ pas lire le fil. Elle n'est jamais dans les sources.
 | `data/` | toute la configuration, dans un seul fichier JSON |
 | `ai/` | résumé par l'IA de l'utilisateur, clé chiffrée |
 | `system/` | travail en arrière-plan, notifications, écoute, couleur du fond d'écran |
-| `tiles/` | tuiles rapides ; ne jamais renommer ces classes, la tuile disparaîtrait du volet |
+| `tiles/` | la tuile rapide ; ne jamais renommer sa classe, elle disparaîtrait du volet |
 | `ui/` | pages, panneaux, style commun avec le launcher |
 | `FeedProvider.kt` | le lien avec le launcher ([contrat](docs/LAUNCHER.md)) |
 

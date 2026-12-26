@@ -38,6 +38,7 @@ import io.github.burnout293.news.ai.Point
 import io.github.burnout293.news.ai.Summary
 import io.github.burnout293.news.data.AiChoice
 import io.github.burnout293.news.data.AiKind
+import io.github.burnout293.news.data.Alert
 import io.github.burnout293.news.data.AppJson
 import io.github.burnout293.news.data.Config
 import io.github.burnout293.news.data.Theme
@@ -45,15 +46,16 @@ import io.github.burnout293.news.feed.Article
 import io.github.burnout293.news.feed.Block
 import io.github.burnout293.news.feed.Catalog
 import io.github.burnout293.news.feed.Kind
+import io.github.burnout293.news.feed.OfflineState
 import io.github.burnout293.news.feed.Page
 import io.github.burnout293.news.feed.fileName
 import io.github.burnout293.news.system.MorningReceiver
 import io.github.burnout293.news.system.Notices
 import io.github.burnout293.news.system.Planner
 import io.github.burnout293.news.system.VoiceService
-import io.github.burnout293.news.tiles.SavedTile
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -71,6 +73,7 @@ import org.robolectric.annotation.Config as Setup
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowTextToSpeech
 
@@ -103,8 +106,8 @@ class ScreensTest {
     @Suppress("DEPRECATION")
     private fun start(config: Config = Config(offline = false), list: List<Article> = articles, summary: Summary? = null) {
         files.mkdirs()
-        app.store.edit { config }
         File(files, "articles.json").writeText("""{"at":$now,"articles":${AppJson.encodeToString(ListSerializer(Article.serializer()), list)}}""")
+        app.store.edit { config } // After the articles: some settings read them at once.
         if (summary != null) File(files, "summary.json").writeText(AppJson.encodeToString(Summary.serializer(), summary))
         val pictures = File(files, "offline/pictures").apply { mkdirs() }
         list.forEachIndexed { i, article ->
@@ -242,7 +245,7 @@ class ScreensTest {
         screen.onNodeWithContentDescription("Réglages").performClick()
         wait("Ceux que tu vois en haut du fil")
         shot("11-reglages")
-        listOf("Lecture hors connexion", "Mots bloqués", "Résumé du matin", "À propos").forEachIndexed { i, title ->
+        listOf("Lecture hors connexion", "Mots bloqués", "Notifications", "Tuile rapide").forEachIndexed { i, title ->
             screen.onNodeWithText(title).performScrollTo()
             shot("12-reglages-$i")
         }
@@ -359,38 +362,84 @@ class ScreensTest {
     }
 
     @Test
-    fun quickTiles() {
-        start()
+    fun noticesAreChosenOneByOne() {
+        shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        start(Config(offline = false, followed = listOf("Climat")))
         screen.onNodeWithContentDescription("Réglages").performClick()
-        screen.onNodeWithText("Choisir mes tuiles").performScrollTo().performClick()
-        wait("Un appui long sur une tuile")
-        app.tiles.mark(SavedTile::class.java, true)
-        wait("Ajoutée")
-        shot("23-tuiles")
+        wait("Aucune n’est active.")
+        screen.onNodeWithText("Régler mes notifications").performScrollTo().performClick()
+        wait("Une fois par jour")
+        screen.onAllNodesWithText("Me prévenir").fetchSemanticsNodes().size.let { assertEquals(5, it) }
+        shot("30-notifications")
+        for (i in 0..4) screen.onAllNodesWithText("Me prévenir")[i].performScrollTo().performClick()
+        screen.waitForIdle()
+        val config = app.store.config.value
+        assertTrue(config.brief && config.downloadNotice)
+        assertEquals(Alert.entries.toSet(), config.alerts)
+        screen.onNodeWithText("Climat").performScrollTo()
+        shot("31-notifications")
+        screen.onNodeWithText("Frandroid").performScrollTo().performClick()
+        assertEquals(setOf("frandroid"), app.store.config.value.alertSources)
+        shot("32-notifications")
+        screen.onNodeWithText("Heures calmes").performScrollTo().performClick()
+        wait("22:00")
+        screen.onNodeWithText("Sans limite").performScrollTo()
+        shot("33-notifications")
+        tap("10")
+        assertEquals(10, app.store.config.value.alertMost)
+        screen.onNodeWithContentDescription("Retour").performClick()
+        wait("Actives : résumé du matin, infos importantes, sujets suivis, médias choisis, téléchargement.")
+        shot("34-section")
     }
 
     @Test
-    fun pagesOfTheTiles() {
+    fun aNoticeOpensItsArticle() {
         start()
+        wait(articles[2].title)
+        scenario!!.onActivity { it.wanted.value = MainActivity.ARTICLE + articles[2].link }
+        wait("site du média")
+        scenario!!.onActivity { it.wanted.value = MainActivity.ARTICLE + "https://example.org/inconnu" }
+        wait("n’est plus dans ton fil")
+    }
+
+    /** Runs [work] on the main thread, whose turn never comes by itself here. */
+    private fun settle(work: suspend () -> Unit) {
+        val job = app.scope.launch { work() }
+        val end = System.currentTimeMillis() + 5_000
+        while (!job.isCompleted && System.currentTimeMillis() < end) {
+            Thread.sleep(20)
+            ShadowLooper.idleMainLooper()
+        }
+        assertTrue(job.isCompleted)
+    }
+
+    @Test
+    fun articleNoticesComeOnce() {
+        shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        start(Config(offline = false, alerts = setOf(Alert.MEDIA), alertSources = setOf("lemonde")))
         wait(articles[0].title)
-        app.wish = NewsApp.Wish.DIGEST
-        scenario!!.onActivity { it.wanted.value = MainActivity.TITLES }
-        wait("Relever les titres")
-        wait("relevés à l’instant")
-        shot("24-titres")
-        scenario!!.onActivity { it.wanted.value = MainActivity.LISTEN }
-        wait("Écouter les 5 titres")
-        shot("25-ecouter")
-        scenario!!.onActivity { it.wanted.value = MainActivity.OFFLINE }
-        wait("Télécharger les articles")
+        val manager = shadowOf(app.getSystemService(NotificationManager::class.java))
+        scenario!!.close() // Seen: nothing to tell.
         screen.waitForIdle()
-        screen.onNodeWithText("Télécharger les articles").assertIsDisplayed()
-        shot("27-hors-ligne")
-        app.wish = NewsApp.Wish.MORNING
-        scenario!!.onActivity { it.wanted.value = MainActivity.MORNING }
-        screen.waitUntil(5_000) { app.store.config.value.brief }
-        screen.waitForIdle()
-        screen.onNodeWithText("Recevoir le résumé").assertIsDisplayed()
+        settle { app.alert() }
+        assertEquals(0, manager.size())
+        // The same articles, once the watch has forgotten one of them.
+        app.watched.edit { it.copy(known = it.known!! - articles[2].link) }
+        settle { app.alert() }
+        assertEquals("Le Monde", manager.allNotifications.single().extras.getString("android.title"))
+        settle { app.alert() }
+        assertEquals(1, manager.size())
+    }
+
+    @Test
+    fun downloadNotice() {
+        shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        fun last() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single().extras
+        Notices.downloading(app, 12, 50)
+        assertEquals("12 sur 50", last().getString("android.text"))
+        Notices.downloaded(app, OfflineState(ready = setOf("a", "b"), problem = "1 article refusé par son site."))
+        assertEquals("2 articles prêts", last().getString("android.title"))
+        assertEquals("1 article refusé par son site.", last().getString("android.text"))
     }
 
     @Test

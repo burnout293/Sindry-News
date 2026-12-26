@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,14 +30,20 @@ val AppJson = Json {
 /** A value kept in one JSON file, written a moment after each change. */
 class Kept<T>(private val file: File, private val format: KSerializer<T>, private val fresh: T, scope: CoroutineScope) {
     private val atomic = AtomicFile(file)
-    private val _value = MutableStateFlow(load())
+    private var written = load()
+    private val _value = MutableStateFlow(written)
     val value: StateFlow<T> = _value.asStateFlow()
 
     init {
         scope.launch(Dispatchers.IO) {
-            _value.drop(1).collectLatest { latest ->
+            // Compared rather than skipping the first value: a change can come before this starts to look.
+            _value.collectLatest { latest ->
+                if (latest == written) return@collectLatest
                 delay(250)
-                withContext(NonCancellable) { save(latest) }
+                withContext(NonCancellable) {
+                    save(latest)
+                    written = latest
+                }
             }
         }
     }

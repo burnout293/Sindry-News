@@ -27,11 +27,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What the app does while nobody looks: downloading articles, and the morning summary. */
+/** What the app does while nobody looks: downloading articles, watching for news, and the morning summary. */
 object Planner {
     const val DOWNLOAD = 1
     const val BRIEF = 2
     const val TRIP = 3
+    const val ALERT = 4
     private const val HOUR = 3_600_000L
 
     fun plan(context: Context, config: Config) {
@@ -45,6 +46,9 @@ object Planner {
             }
         } else {
             jobs.cancel(DOWNLOAD)
+        }
+        if (config.alerts.isEmpty()) jobs.cancel(ALERT) else if (jobs.getPendingJob(ALERT) == null) {
+            jobs.schedule(job(context, ALERT).setPeriodic(HOUR).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true).setPersisted(true).build())
         }
         val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val wake = PendingIntent.getBroadcast(context, 0, Intent(context, MorningReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -114,18 +118,22 @@ class Work : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = application as NewsApp
-        app.tiles.follow()
         running[params.jobId] = app.scope.launch {
             try {
                 when (params.jobId) {
                     Planner.DOWNLOAD -> {
                         app.news.refresh()
+                        app.alert()
                         app.download()
                     }
                     Planner.TRIP -> {
                         app.trip.value = true
                         app.news.refresh(force = true)
-                        app.download()
+                        app.downloadAsked()
+                    }
+                    Planner.ALERT -> {
+                        app.news.refresh()
+                        app.alert()
                     }
                     Planner.BRIEF -> brief(app)
                 }
@@ -142,7 +150,7 @@ class Work : JobService() {
     override fun onStopJob(params: JobParameters): Boolean {
         running.remove(params.jobId)?.cancel()
         if (params.jobId == Planner.TRIP) (application as NewsApp).trip.value = false
-        return params.jobId != Planner.DOWNLOAD
+        return params.jobId != Planner.DOWNLOAD && params.jobId != Planner.ALERT
     }
 
     private suspend fun brief(app: NewsApp) {

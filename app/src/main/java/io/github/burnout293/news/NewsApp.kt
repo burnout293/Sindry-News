@@ -8,19 +8,21 @@ import android.net.NetworkCapabilities
 import android.util.Log
 import io.github.burnout293.news.ai.Ai
 import io.github.burnout293.news.ai.AiProblem
-import io.github.burnout293.news.ai.Point
 import io.github.burnout293.news.ai.Summary
 import io.github.burnout293.news.ai.Vault
 import io.github.burnout293.news.data.Config
 import io.github.burnout293.news.data.Kept
+import io.github.burnout293.news.data.Order
 import io.github.burnout293.news.data.Store
-import io.github.burnout293.news.feed.Article
+import io.github.burnout293.news.feed.Alerts
 import io.github.burnout293.news.feed.Entry
 import io.github.burnout293.news.feed.NewsRepository
 import io.github.burnout293.news.feed.Offline
 import io.github.burnout293.news.feed.Pictures
 import io.github.burnout293.news.feed.Scope
 import io.github.burnout293.news.feed.Selection
+import io.github.burnout293.news.feed.Watch
+import io.github.burnout293.news.system.Notices
 import io.github.burnout293.news.system.Planner
 import io.github.burnout293.news.system.Voice
 import io.github.burnout293.news.system.WallpaperColor
@@ -29,15 +31,19 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.nullable
 
 class NewsApp : Application() {
@@ -53,10 +59,9 @@ class NewsApp : Application() {
     private val summaries by lazy { Kept(File(filesDir, "summary.json"), Summary.serializer().nullable, null, scope) }
     val summary: StateFlow<Summary?> get() = summaries.value
 
-    private val gathered by lazy { Kept(File(filesDir, "titles.json"), Summary.serializer().nullable, null, scope) }
-
-    /** The main titles, the last time they were asked for. */
-    val titles: StateFlow<Summary?> get() = gathered.value
+    /** What was already seen or told. */
+    internal val watched by lazy { Kept(File(filesDir, "alerts.json"), Watch.serializer(), Watch(), scope) }
+    private val watching = Mutex()
 
     /** What the launcher asks for. */
     val remote by lazy { Remote(this) }
@@ -66,14 +71,6 @@ class NewsApp : Application() {
     /** True from the touch on the tile until the articles are on the phone. */
     val trip = MutableStateFlow(false)
 
-    /**
-     * What a tile wants done once the app is open. Kept here and not in the Intent: another app
-     * can open a page of this one, but not make it speak or spend the user's money.
-     */
-    var wish: Wish? = null
-
-    enum class Wish { LISTEN, DIGEST, MORNING }
-
     private val _online = MutableStateFlow(true)
     val online: StateFlow<Boolean> = _online.asStateFlow()
 
@@ -82,6 +79,7 @@ class NewsApp : Application() {
         watchConnection()
         Planner.plan(this, store.config.value)
         scope.launch { store.config.drop(1).collect { Planner.plan(this@NewsApp, it) } }
+        scope.launch { store.config.drop(1).map { it.alerts.isEmpty() }.distinctUntilChanged().collect { none -> if (none) watched.edit { Watch() } else lookAt() } }
         scope.launch { store.config.drop(1).map { it.copy(ai = null) }.distinctUntilChanged().collect { tellLauncher() } }
     }
 
@@ -117,6 +115,45 @@ class NewsApp : Application() {
         offline.download(feed(Scope.All).map { it.article })
     }
 
+    /** The same, asked for by the user, who can follow it in a notification. */
+    suspend fun downloadAsked() {
+        if (!store.config.value.downloadNotice) return download()
+        val follow = scope.launch { offline.state.filter { it.running && it.total > 0 }.conflate().collect { Notices.downloading(this@NewsApp, it.done, it.total); delay(500) } }
+        var finished = false
+        try {
+            download()
+            finished = true
+        } finally {
+            follow.cancel()
+            if (finished) Notices.downloaded(this, offline.state.value) else Notices.forgetDownload(this)
+        }
+    }
+
+    /** The app is on screen. */
+    var visible = false
+
+    /** Tells the user about the new articles they want to hear of, unless they are looking at them. */
+    suspend fun alert() = check(quiet = visible)
+
+    /** The user has seen the feed: nothing in it is news any more. */
+    fun lookAt() {
+        scope.launch { check(quiet = true) }
+    }
+
+    private suspend fun check(quiet: Boolean) = watching.withLock {
+        val config = store.config.value
+        if (config.alerts.isEmpty()) return@withLock
+        news.awaitLoaded()
+        // Compared by stories, whatever the way the feed is shown.
+        val entries = feed(Scope.All, config.copy(group = true, order = Order.RECENT))
+        val all = news.state.value.articles
+        val (next, told) = withContext(Dispatchers.Default) {
+            Alerts.check(watched.value.value, entries, all.map { it.link }.toSet(), store.read.value.toSet(), config, System.currentTimeMillis(), quiet)
+        }
+        watched.edit { next }
+        told.forEach { Notices.article(this@NewsApp, it) }
+    }
+
     /** Asks the user's AI for a new summary. Throws [AiProblem] with a sentence for the user. */
     suspend fun summarize(): Summary {
         val choice = store.config.value.ai ?: throw AiProblem("Ajoute d’abord ton IA dans les réglages.")
@@ -125,21 +162,6 @@ class NewsApp : Application() {
         val made = withContext(Dispatchers.IO) { Ai().summarize(choice, vault.get(), articles, System.currentTimeMillis()) }
         summaries.edit { made }
         return made
-    }
-
-    /** The main titles of the moment, from fresh articles when they come quickly. */
-    suspend fun top(): List<Article> {
-        news.awaitLoaded()
-        if (!news.isFresh()) withTimeoutOrNull(8_000) { news.refresh() }
-        return Selection.top(feed(Scope.All), System.currentTimeMillis())
-    }
-
-    /** False when there is nothing to gather. */
-    suspend fun gather(): Boolean {
-        val top = top()
-        if (top.isEmpty()) return false
-        gathered.edit { Summary("", System.currentTimeMillis(), "", top.map { Point(it.theme.label, it.summary, listOf(it)) }) }
-        return true
     }
 
     fun forgetAi() {

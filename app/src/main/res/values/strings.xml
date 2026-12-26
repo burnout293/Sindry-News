@@ -1,10 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sindry News</string>
-    <!-- Names of the quick tiles: a phone shows about 13 characters. -->
-    <string name="tile_listen">Infos audio</string>
-    <string name="tile_digest">Résumé infos</string>
-    <string name="tile_trip">Infos trajet</string>
-    <string name="tile_saved">À lire</string>
-    <string name="tile_morning">Infos matin</string>
+    <string name="tile_download">Télécharger les actus</string>
 </resources>

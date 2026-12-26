@@ -4,7 +4,7 @@
     <!-- Reads the news. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- The morning summary, asked for only when it is switched on. -->
+    <!-- Asked for only when a notification is switched on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Restores the morning summary and the downloads after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -45,7 +45,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- A long press on one of the quick tiles. -->
+            <!-- A long press on the quick tile. -->
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -69,72 +69,16 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <!-- Quick tiles. A class renamed after its release would vanish from the user's panel. -->
-        <service
-            android:name=".tiles.ListenTile"
-            android:exported="true"
-            android:icon="@drawable/t_headphones"
-            android:label="@string/tile_listen"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.service.quicksettings.ACTIVE_TILE"
-                android:value="true" />
-            <meta-data
-                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
-                android:value="true" />
-        </service>
-
-        <service
-            android:name=".tiles.DigestTile"
-            android:exported="true"
-            android:icon="@drawable/t_newspaper"
-            android:label="@string/tile_digest"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.service.quicksettings.ACTIVE_TILE"
-                android:value="true" />
-        </service>
-
+        <!-- The quick tile. Renaming its class would remove it from the user's panel. -->
         <service
             android:name=".tiles.TripTile"
             android:exported="true"
             android:icon="@drawable/t_download"
-            android:label="@string/tile_trip"
+            android:label="@string/tile_download"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
-        </service>
-
-        <service
-            android:name=".tiles.SavedTile"
-            android:exported="true"
-            android:icon="@drawable/t_bookmark"
-            android:label="@string/tile_saved"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".tiles.MorningTile"
-            android:exported="true"
-            android:icon="@drawable/t_sunrise"
-            android:label="@string/tile_morning"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
-                android:value="true" />
         </service>
 
         <receiver

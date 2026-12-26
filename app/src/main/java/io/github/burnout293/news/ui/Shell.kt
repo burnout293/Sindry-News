@@ -24,11 +24,8 @@ sealed interface Screen {
     data object Settings : Screen
     data object Sources : Screen
     data object MyAi : Screen
-    data object Listen : Screen
-    data object QuickTiles : Screen
-
-    /** [titles]: the main titles, rather than what the AI wrote. */
-    data class Digest(val titles: Boolean = false) : Screen
+    data object Notices : Screen
+    data object Digest : Screen
 
     /** [clean]: the text alone, rather than the page of the medium. */
     data class Read(val article: Article, val clean: Boolean = false) : Screen
@@ -74,8 +71,6 @@ class Shell(private val scope: CoroutineScope) {
     /** The part of the settings to bring on screen. */
     var spot by mutableStateOf<String?>(null)
 
-    /** The settings must ask Android for the right to notify. */
-    var askToNotify by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
 
     data class Message(val text: String, val undo: (() -> Unit)?)

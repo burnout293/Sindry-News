@@ -24,6 +24,10 @@ enum class LookStyle(val label: String) { GLASS("Verre flouté"), INK("Encre"), 
 @Serializable
 enum class BriefKind(val label: String) { TITLES("5 titres"), AI("Résumé de l’IA") }
 
+/** What an article can be notified for, the most important first. */
+@Serializable
+enum class Alert(val label: String) { BIG("Infos importantes"), SUBJECT("Sujets suivis"), MEDIA("Médias choisis") }
+
 @Serializable
 enum class TextSize(val label: String, val sp: Int) { SMALL("Petit", 15), MEDIUM("Moyen", 17), LARGE("Grand", 21) }
 
@@ -97,6 +101,18 @@ data class Config(
     val brief: Boolean = false,
     val briefAt: Int = 7 * 60 + 30,
     val briefKind: BriefKind = BriefKind.TITLES,
+    /** Articles worth a notification. */
+    val alerts: Set<Alert> = emptySet(),
+    /** Sources whose every article is told, with [Alert.MEDIA]. */
+    val alertSources: Set<String> = emptySet(),
+    /** Most article notifications in a day; 0 for no limit. */
+    val alertMost: Int = 5,
+    /** No article notification between these hours. */
+    val quiet: Boolean = false,
+    val quietFrom: Int = 22 * 60,
+    val quietTo: Int = 7 * 60,
+    /** Follows a download the user asked for. */
+    val downloadNotice: Boolean = false,
     val ai: AiChoice? = null,
     /** Names of blocked media. */
     val blocked: List<String> = emptyList(),

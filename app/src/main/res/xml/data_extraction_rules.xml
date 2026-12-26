@@ -5,14 +5,14 @@
         <exclude domain="file" path="offline/" />
         <exclude domain="file" path="articles.json" />
         <exclude domain="file" path="summary.json" />
-        <exclude domain="file" path="titles.json" />
+        <exclude domain="file" path="alerts.json" />
         <exclude domain="sharedpref" path="tiles.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="offline/" />
         <exclude domain="file" path="articles.json" />
         <exclude domain="file" path="summary.json" />
-        <exclude domain="file" path="titles.json" />
+        <exclude domain="file" path="alerts.json" />
         <exclude domain="sharedpref" path="tiles.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -14,22 +14,39 @@ import androidx.core.content.ContextCompat
 import io.github.burnout293.news.MainActivity
 import io.github.burnout293.news.R
 import io.github.burnout293.news.ai.Summary
+import io.github.burnout293.news.data.Alert
 import io.github.burnout293.news.feed.Article
+import io.github.burnout293.news.feed.OfflineState
+import io.github.burnout293.news.feed.Told
+
+/** The kinds of notifications, as Android lists them: each has its own sound there. */
+enum class Channel(val id: String, val label: String, val quiet: Boolean = false) {
+    MORNING("morning", "Résumé du matin"), BIG("big", Alert.BIG.label), SUBJECT("subject", Alert.SUBJECT.label), MEDIA("media", Alert.MEDIA.label),
+    DOWNLOAD("download", "Téléchargement", quiet = true), VOICE("voice", "Écoute d’un article", quiet = true);
+
+    companion object {
+        fun of(alert: Alert) = when (alert) { Alert.BIG -> BIG; Alert.SUBJECT -> SUBJECT; Alert.MEDIA -> MEDIA }
+    }
+}
 
 object Notices {
-    const val VOICE = "voice"
-    private const val MORNING = "morning"
     private const val MORNING_ID = 1
+    private const val DOWNLOAD_ID = 3
+    private const val ARTICLE_ID = 4
 
     fun allowed(context: Context) =
         (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    fun channels(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(MORNING, "Résumé du matin", NotificationManager.IMPORTANCE_DEFAULT))
-        manager.createNotificationChannel(NotificationChannel(VOICE, "Écoute d’un article", NotificationManager.IMPORTANCE_LOW))
+    /** False when the user blocked this kind in Android. */
+    fun allowed(context: Context, channel: Channel): Boolean {
+        channels(context)
+        return context.getSystemService(NotificationManager::class.java).getNotificationChannel(channel.id)?.importance != NotificationManager.IMPORTANCE_NONE
     }
+
+    fun channels(context: Context) = context.getSystemService(NotificationManager::class.java).createNotificationChannels(
+        Channel.entries.map { NotificationChannel(it.id, it.label, if (it.quiet) NotificationManager.IMPORTANCE_LOW else NotificationManager.IMPORTANCE_DEFAULT) },
+    )
 
     fun open(context: Context, page: String? = null): PendingIntent = PendingIntent.getActivity(
         context, page.hashCode(), Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).putExtra(MainActivity.PAGE, page).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -44,15 +61,47 @@ object Notices {
     fun summary(context: Context, summary: Summary) =
         show(context, "Ton résumé du matin", summary.intro + "\n\nÉcrit par ${summary.by}", summary.intro, MainActivity.SUMMARY)
 
-    private fun show(context: Context, title: String, whole: String, short: String, page: String?) {
+    fun article(context: Context, told: Told) {
+        val article = told.article
+        val title = when (told.alert) {
+            Alert.BIG -> told.why
+            Alert.SUBJECT -> "${told.why}, ${article.source}"
+            Alert.MEDIA -> article.source
+        }
+        val notice = notice(context, Channel.of(told.alert), title, article.title, MainActivity.ARTICLE + article.link)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(article.title)).setWhen(article.time).setShowWhen(true)
+        send(context, ARTICLE_ID, notice, article.link)
+    }
+
+    fun downloading(context: Context, done: Int, total: Int) = send(
+        context, DOWNLOAD_ID,
+        // Goes away by itself should Android stop the app in the middle.
+        notice(context, Channel.DOWNLOAD, "Téléchargement des actus", "$done sur $total", MainActivity.OFFLINE).setProgress(total, done, false).setOnlyAlertOnce(true).setTimeoutAfter(600_000),
+    )
+
+    fun downloaded(context: Context, now: OfflineState) {
+        val n = now.ready.size
+        val title = if (n == 0) "Aucun article téléchargé" else if (n == 1) "1 article prêt" else "$n articles prêts"
+        val text = now.problem ?: if (n == 0) "Vérifie ta connexion et tes sources." else "Tu peux lire sans réseau."
+        send(context, DOWNLOAD_ID, notice(context, Channel.DOWNLOAD, title, text, if (now.problem == null && n > 0) null else MainActivity.OFFLINE))
+    }
+
+    fun forgetDownload(context: Context) = NotificationManagerCompat.from(context).cancel(DOWNLOAD_ID)
+
+    private fun show(context: Context, title: String, whole: String, short: String, page: String?) =
+        send(context, MORNING_ID, notice(context, Channel.MORNING, title, short, page).setStyle(NotificationCompat.BigTextStyle().bigText(whole)))
+
+    private fun notice(context: Context, channel: Channel, title: String, text: String, page: String?) =
+        NotificationCompat.Builder(context, channel.id).setSmallIcon(R.drawable.ic_notice).setContentTitle(title).setContentText(text)
+            .setContentIntent(open(context, page)).setAutoCancel(true)
+            // What someone reads is their own business: hidden on a locked screen when Android is set so.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+
+    private fun send(context: Context, id: Int, notice: NotificationCompat.Builder, tag: String? = null) {
         if (!allowed(context)) return
         channels(context)
-        val notice = NotificationCompat.Builder(context, MORNING).setSmallIcon(R.drawable.ic_notice).setContentTitle(title).setContentText(short)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(whole)).setContentIntent(open(context, page)).setAutoCancel(true)
-            // What someone reads is their own business: hidden on a locked screen when Android is set so.
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()
         try {
-            NotificationManagerCompat.from(context).notify(MORNING_ID, notice)
+            NotificationManagerCompat.from(context).notify(tag, id, notice.build())
         } catch (_: SecurityException) {
             // Refused between the check and now.
         }

@@ -146,7 +146,7 @@ private fun SummaryCard(summary: Summary?, runner: Runner) {
     val name = LocalConfig.current.ai?.label.orEmpty()
     Column(
         Modifier.padding(top = 2.dp, bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(LocalLook.current.card)
-            .clickable(role = Role.Button) { if (summary == null) runner.summarize() else shell.go(Screen.Digest()) }.padding(14.dp),
+            .clickable(role = Role.Button) { if (summary == null) runner.summarize() else shell.go(Screen.Digest) }.padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Glyph(R.drawable.g_sparkles, null, size = 18.dp, tint = LocalLook.current.dim)
@@ -211,23 +211,17 @@ fun SavedPage(runner: Runner) {
 }
 
 @Composable
-fun DigestPage(titles: Boolean, runner: Runner) {
-    val app = LocalApp.current
-    val now by (if (titles) app.titles else app.summary).collectAsState()
-    DigestList(titles, now, runner)
-}
-
-@Composable
-private fun DigestList(titles: Boolean, now: Summary?, runner: Runner) {
+fun DigestPage(runner: Runner) {
     val shell = LocalShell.current
+    val summary by LocalApp.current.summary.collectAsState()
+    val now = summary
     Column(Modifier.fillMaxSize()) {
         TopBar("Résumé") { shell.back() }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = SIDES, end = SIDES, bottom = bottomRoom())) {
             if (now == null) item("none") { Hint("Aucun résumé pour le moment.", Modifier.padding(vertical = 8.dp)) }
             else {
                 item("by") {
-                    if (titles) Hint("Les titres principaux de ton fil, relevés ${ago(now.at, shell.now)}.", Modifier.padding(top = 4.dp, bottom = 16.dp))
-                    else Hint(
+                    Hint(
                         "Écrit par ${now.by} ${ago(now.at, shell.now)}. Une IA peut se tromper" + if (now.points.any { it.articles.isNotEmpty() }) " : les articles utilisés sont sous chaque point." else ".",
                         Modifier.padding(top = 4.dp, bottom = 16.dp),
                     )
@@ -235,7 +229,7 @@ private fun DigestList(titles: Boolean, now: Summary?, runner: Runner) {
                 if (now.intro.isNotEmpty()) item("intro") { Text(now.intro, Modifier.padding(bottom = 18.dp), style = Type.body) }
                 itemsIndexed(now.points) { _, point ->
                     Section(point.name.ifBlank { "À retenir" }) {
-                        if (!titles && point.text.isNotEmpty()) Text(point.text, Modifier.padding(bottom = 6.dp), style = Type.body)
+                        if (point.text.isNotEmpty()) Text(point.text, Modifier.padding(bottom = 6.dp), style = Type.body)
                         point.articles.forEach { article ->
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { runner.open(article) }.padding(vertical = 6.dp),
@@ -245,13 +239,11 @@ private fun DigestList(titles: Boolean, now: Summary?, runner: Runner) {
                                 Text(article.title, style = Type.small.copy(textDecoration = TextDecoration.Underline))
                             }
                         }
-                        if (titles && point.text.isNotEmpty()) Text(point.text, Modifier.padding(bottom = 6.dp), style = Type.small)
                     }
                 }
             }
             item("again") {
-                if (titles) MainButton(if (shell.summarizing) "Lecture des sources…" else "Relever les titres", true, busy = shell.summarizing) { runner.gather() }
-                else MainButton(if (shell.summarizing) "Ton IA lit les articles…" else if (now == null) "Résumer mon fil" else "Refaire le résumé", true, busy = shell.summarizing) { runner.summarize() }
+                MainButton(if (shell.summarizing) "Ton IA lit les articles…" else if (now == null) "Résumer mon fil" else "Refaire le résumé", true, busy = shell.summarizing) { runner.summarize() }
             }
         }
     }

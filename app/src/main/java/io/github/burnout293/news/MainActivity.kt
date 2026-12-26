@@ -12,7 +12,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
-import io.github.burnout293.news.tiles.Tiles
 import io.github.burnout293.news.ui.Root
 import io.github.burnout293.news.ui.Shell
 import java.util.function.Consumer
@@ -50,24 +49,25 @@ class MainActivity : ComponentActivity() {
         page(intent)?.let { wanted.value = it }
     }
 
-    private fun page(intent: Intent): String? {
-        if (intent.action != TileService.ACTION_QS_TILE_PREFERENCES) return intent.getStringExtra(PAGE)
-        // A long press on a tile: its own page.
-        @Suppress("DEPRECATION")
-        val tile = intent.getParcelableExtra<ComponentName>(Intent.EXTRA_COMPONENT_NAME)?.className
-        return Tiles.all.find { it.type.name == tile }?.page ?: TILES
-    }
+    /** A long press on the tile leads to what it downloads. */
+    private fun page(intent: Intent): String? = if (intent.action == TileService.ACTION_QS_TILE_PREFERENCES) OFFLINE else intent.getStringExtra(PAGE)
 
     override fun onStart() {
         super.onStart()
         returns.value++
-        app.tiles.follow()
+        app.visible = true
         app.scope.launch {
             val answered = app.news.refresh()
             val metered = getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
             val config = app.store.config.value
             if (answered && config.offline && (config.offlineOnMobile || !metered)) app.download()
         }
+    }
+
+    override fun onStop() {
+        app.visible = false
+        app.lookAt()
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -101,13 +101,10 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val PAGE = "page"
         const val SUMMARY = "summary"
-        const val TITLES = "titles"
-        const val SAVED = "saved"
-        const val LISTEN = "listen"
+
+        /** Followed by the link of an article. */
+        const val ARTICLE = "article:"
         const val OFFLINE = "offline"
-        const val MORNING = "morning"
-        const val AI = "ai"
-        const val TILES = "tiles"
         private const val BLUR_DP = 26
     }
 }

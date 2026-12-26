@@ -247,7 +247,7 @@ class LogicTest {
     @Test
     fun readsTheTextOnly() {
         val html = """<html><body><nav><p>${long}Menu</p></nav><article><h1>Titre</h1><div class="content"><p>${long.repeat(3)}Un.</p><h2>Suite</h2><p>${long.repeat(3)}Deux.</p>
-            <div class="newsletter"><p>Abonne-toi à notre lettre, elle est vraiment très bien, chaque matin.</p></div><p>Lire aussi : autre chose</p><blockquote>Une citation</blockquote>
+            <div class="newsletter"><p>Abonne-toi à notre lettre, elle est vraiment très bien, chaque matin.</p></div><p>Lire aussi : autre chose</p><p>Une extension de votre navigateur semble bloquer le chargement du lecteur vidéo. Pour pouvoir regarder ce contenu, vous devez la désactiver.</p><blockquote>Une citation</blockquote>
             <img src="/i.jpg" width="800"></div></article><footer><p>$long</p></footer><script>alert(1)</script></body></html>"""
         val page = Reader.read(html, article("Titre"))
         assertEquals(listOf(Kind.TEXT, Kind.HEADING, Kind.TEXT, Kind.QUOTE, Kind.IMAGE), page.blocks.map { it.kind })

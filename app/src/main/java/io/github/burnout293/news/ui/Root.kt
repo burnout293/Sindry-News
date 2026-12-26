@@ -120,9 +120,8 @@ fun Root(activity: MainActivity, app: NewsApp) {
                             Screen.Settings -> Opaque { SettingsPage(activity, runner) }
                             Screen.Sources -> Opaque { SourcesPage(runner) }
                             Screen.MyAi -> Opaque { AiPage(runner) }
-                            is Screen.Digest -> Opaque { DigestPage(screen.titles, runner) }
-                            Screen.Listen -> Opaque { ListenPage(runner) }
-                            Screen.QuickTiles -> Opaque { TilesPage(activity) }
+                            Screen.Digest -> Opaque { DigestPage(runner) }
+                            Screen.Notices -> Opaque { NoticesPage(activity, runner) }
                         }
                     }
                 }
