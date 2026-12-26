@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
         /** Followed by the link of an article. */
         const val ARTICLE = "article:"
         const val OFFLINE = "offline"
+        const val UPDATES = "updates"
         private const val BLUR_DP = 26
     }
 }

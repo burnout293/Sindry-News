@@ -159,6 +159,7 @@ fun SettingsPage(activity: MainActivity, runner: Runner) {
                     else if (Build.VERSION.SDK_INT >= 33) PillButton("Ajouter la tuile", glyph = R.drawable.g_plus) { app.tiles.ask(activity) { there -> if (there) app.tiles.mark(true) else manual = true } }
                 }
             }
+            UpdatesSection(activity, runner, Modifier.spot(MainActivity.UPDATES, scroll))
             Section("Sauvegarde", "Sources, catégories, tags, mots et horaires dans un fichier. Ta clé d’IA n’y est pas.") {
                 Flow {
                     PillButton("Exporter", glyph = R.drawable.g_download) { export.launch("sindry-news.json") }

@@ -188,7 +188,7 @@ class Runner(private val activity: MainActivity, private val app: NewsApp, priva
     fun visit(page: String) {
         when (page) {
             MainActivity.SUMMARY -> shell.go(Screen.Digest)
-            MainActivity.OFFLINE -> {
+            MainActivity.OFFLINE, MainActivity.UPDATES -> {
                 shell.go(Screen.Settings)
                 shell.spot = page
             }

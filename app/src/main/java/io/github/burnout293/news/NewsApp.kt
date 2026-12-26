@@ -27,6 +27,9 @@ import io.github.burnout293.news.system.Planner
 import io.github.burnout293.news.system.Voice
 import io.github.burnout293.news.system.WallpaperColor
 import io.github.burnout293.news.tiles.Tiles
+import io.github.burnout293.news.update.UpdateHost
+import io.github.burnout293.news.update.UpdateSetup
+import io.github.burnout293.news.update.Updates
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +49,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.nullable
 
-class NewsApp : Application() {
+class NewsApp : Application(), UpdateHost {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val store by lazy { Store(this, scope) }
@@ -68,6 +71,17 @@ class NewsApp : Application() {
 
     val tiles by lazy { Tiles(this) }
 
+    override val updates by lazy {
+        Updates(
+            this, scope,
+            UpdateSetup(
+                "Sindry News", BuildConfig.VERSION_NAME, "burnout293/Sindry-News", { "sindry-news-$it.apk" }, R.drawable.ic_notice,
+                visible = { visible }, busy = { voice.state.value != null || trip.value || offline.state.value.running },
+                page = { Notices.open(this, MainActivity.UPDATES) },
+            ),
+        )
+    }
+
     /** True from the touch on the tile until the articles are on the phone. */
     val trip = MutableStateFlow(false)
 
@@ -78,6 +92,7 @@ class NewsApp : Application() {
         super.onCreate()
         watchConnection()
         Planner.plan(this, store.config.value)
+        updates.start()
         scope.launch { store.config.drop(1).collect { Planner.plan(this@NewsApp, it) } }
         scope.launch { store.config.drop(1).map { it.alerts.isEmpty() }.distinctUntilChanged().collect { none -> if (none) watched.edit { Watch() } else lookAt() } }
         scope.launch { store.config.drop(1).map { it.copy(ai = null) }.distinctUntilChanged().collect { tellLauncher() } }

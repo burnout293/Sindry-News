@@ -33,6 +33,8 @@ object Notices {
     private const val MORNING_ID = 1
     private const val DOWNLOAD_ID = 3
     private const val ARTICLE_ID = 4
+    private const val ARTICLES_ID = 5
+    private const val ARTICLES = "articles"
 
     fun allowed(context: Context) =
         (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
@@ -70,7 +72,12 @@ object Notices {
         }
         val notice = notice(context, Channel.of(told.alert), title, article.title, MainActivity.ARTICLE + article.link)
             .setStyle(NotificationCompat.BigTextStyle().bigText(article.title)).setWhen(article.time).setShowWhen(true)
+            .setGroup(ARTICLES).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
         send(context, ARTICLE_ID, notice, article.link)
+        // Without a line of our own over them, Android makes one that takes all the articles away when touched.
+        val over = notice(context, Channel.of(told.alert), "Tes articles signalés", "Déplie pour les voir un par un.", null).setAutoCancel(false)
+            .setGroup(ARTICLES).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+        send(context, ARTICLES_ID, over)
     }
 
     fun downloading(context: Context, done: Int, total: Int) = send(

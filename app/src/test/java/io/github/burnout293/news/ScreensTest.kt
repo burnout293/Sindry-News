@@ -1,6 +1,7 @@
 package io.github.burnout293.news
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.job.JobScheduler
 import android.content.Intent
@@ -53,8 +54,15 @@ import io.github.burnout293.news.system.MorningReceiver
 import io.github.burnout293.news.system.Notices
 import io.github.burnout293.news.system.Planner
 import io.github.burnout293.news.system.VoiceService
+import io.github.burnout293.news.update.Release
+import io.github.burnout293.news.update.UpdateMode
+import io.github.burnout293.news.update.UpdateState
+import io.github.burnout293.news.update.UpdateStep
+import io.github.burnout293.news.update.Updates
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.After
@@ -426,9 +434,39 @@ class ScreensTest {
         // The same articles, once the watch has forgotten one of them.
         app.watched.edit { it.copy(known = it.known!! - articles[2].link) }
         settle { app.alert() }
-        assertEquals("Le Monde", manager.allNotifications.single().extras.getString("android.title"))
+        val (over, own) = manager.allNotifications.partition { it.flags and Notification.FLAG_GROUP_SUMMARY != 0 }
+        assertEquals("Le Monde", own.single().extras.getString("android.title"))
+        // Touching the line over the articles must not take them away.
+        assertEquals(0, over.single().flags and Notification.FLAG_AUTO_CANCEL)
+        assertEquals(own.single().group, over.single().group)
         settle { app.alert() }
-        assertEquals(1, manager.size())
+        assertEquals(2, manager.size())
+    }
+
+    @Test
+    fun updates() {
+        start()
+        @Suppress("UNCHECKED_CAST")
+        val state = Updates::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(app.updates) as MutableStateFlow<UpdateState>
+        scenario!!.onActivity { it.wanted.value = MainActivity.UPDATES }
+        wait("Mises à jour")
+        shot("35-mises-a-jour-depart")
+        assertTrue(screen.onAllNodesWithText("Utiliser les données mobiles").fetchSemanticsNodes().isEmpty())
+        screen.runOnIdle { state.update { it.copy(found = Release("0.9.0", "Une page plus claire.\nUn défaut corrigé.", "https://example.org/a.apk", 3_400_000, null)) } }
+        wait("La version 0.9.0 est disponible.")
+        // Android has not allowed it yet: explained first, no page opened by itself.
+        screen.onNodeWithText("Installer (3 Mo)").performScrollTo().performClick()
+        wait("Android veut d’abord ton accord")
+        assertEquals(UpdateStep.NONE, state.value.step)
+        shot("36-mises-a-jour-version")
+        screen.onNodeWithText("Automatique").performScrollTo().performClick()
+        screen.onNodeWithText("Utiliser les données mobiles").performScrollTo().performClick()
+        assertTrue(app.updates.state.value.mobile)
+        shot("37-mises-a-jour-auto")
+        screen.onNodeWithText("Donner mon accord").performScrollTo().performClick()
+        assertEquals("android.settings.MANAGE_UNKNOWN_APP_SOURCES", shadowOf(app).nextStartedActivity.action)
+        screen.onNodeWithText("Ne rien faire").performScrollTo().performClick()
+        assertEquals(UpdateMode.OFF, app.updates.state.value.mode)
     }
 
     @Test

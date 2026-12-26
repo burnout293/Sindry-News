@@ -16,6 +16,7 @@ d'actualités de Sindry Launcher. Usage personnel, sans compte ni publicité.
 | **Horaires calmes** | un thème disparaît aux heures choisies |
 | **Dans le launcher** | plus ou moins d'articles comme celui-ci, masquer une source, choisir les thèmes, actualiser |
 | **Tuile rapide** | *Télécharger les actus*, dans le volet d'Android, pour lire sans réseau |
+| **Mises à jour** | depuis les versions publiées ici : automatique, prévenir ou ne rien faire ; données mobiles au choix |
 | **Et aussi** | articles enregistrés, recherche, sauvegarde dans un fichier, trois styles |
 
 ## Ton IA (facultatif)
@@ -29,6 +30,9 @@ Sans clé, *Envoyer mes actus à une appli* partage tes titres avec l'appli d'IA
 ## Bon à savoir
 
 - Un article réservé aux abonnés s'arrête là où le média l'arrête.
+- Pour chercher une nouvelle version, l'appli interroge GitHub une fois par jour, sans rien envoyer sur
+  toi ni sur ton téléphone. Une version est refusée si son adresse, sa taille, son empreinte, son nom, son
+  numéro ou sa signature ne conviennent pas.
 - Le regroupement compare les titres : il peut en manquer.
 - Certains téléphones retardent les notifications des applis peu utilisées. Si le résumé du matin
   arrive tard, autorise l'activité en arrière-plan de Sindry News dans les réglages d'Android.
@@ -41,6 +45,7 @@ Sans clé, *Envoyer mes actus à une appli* partage tes titres avec l'appli d'IA
 |---|---|---|
 | Internet | lire les médias choisis et, si tu en ajoutes une, ton IA | |
 | Notifications | celles que tu choisis | quand tu en actives une |
+| Installer des applis | installer les nouvelles versions de Sindry News, et rien d'autre | quand tu choisis *Automatique* ou touches *Installer* |
 | Démarrage, service au premier plan | garder le résumé après un redémarrage, écouter écran éteint | |
 
 ## Construire
@@ -66,6 +71,7 @@ pas lire le fil. Elle n'est jamais dans les sources.
 | `ai/` | résumé par l'IA de l'utilisateur, clé chiffrée |
 | `system/` | travail en arrière-plan, notifications, écoute, couleur du fond d'écran |
 | `tiles/` | la tuile rapide ; ne jamais renommer sa classe, elle disparaîtrait du volet |
+| `update/` | nouvelles versions depuis GitHub, sans lien avec le reste ([reprise dans une autre appli](app/src/main/java/io/github/burnout293/news/update/README.md)) |
 | `ui/` | pages, panneaux, style commun avec le launcher |
 | `FeedProvider.kt` | le lien avec le launcher ([contrat](docs/LAUNCHER.md)) |
 
