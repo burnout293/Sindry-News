@@ -33,6 +33,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import io.github.burnout293.news.ui.findSettings
 import org.junit.Test
 
 class LogicTest {
@@ -324,5 +325,20 @@ class LogicTest {
         assertEquals("plain text is shown as it is", "Juste une phrase.", Ai.parse("Juste une phrase.", two, "Claude", now).intro)
         assertThrows(AiProblem::class.java) { Ai.parse("{\"points\":[]}", two, "Claude", now) }
         assertTrue(Ai.question(two).contains("2. [France, Média A] Deux"))
+    }
+
+    @Test
+    fun settingsAreFoundByAnyWord() {
+        fun first(query: String) = findSettings(query).first().name
+        assertEquals("Goûts et filtres", first("gout"))
+        assertEquals("Mises à jour", first("MISE A JOUR"))
+        assertEquals("Wi-Fi seulement", first("wifi"))
+        assertEquals("Wi-Fi seulement", first("Wi-Fi"))
+        assertEquals("Mots bloqués", first("mot bloque"))
+        assertEquals("Heures calmes", first("heures calmes"))
+        assertEquals("Taille du texte", first("police"))
+        // Pages, sections, settings, then explanations.
+        assertEquals(listOf("Notifications et calme", "Notifications"), findSettings("notif").map { it.name }.take(2))
+        assertTrue(findSettings("  ").isEmpty() && findSettings("zzz").isEmpty())
     }
 }

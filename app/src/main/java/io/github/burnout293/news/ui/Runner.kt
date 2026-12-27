@@ -188,10 +188,8 @@ class Runner(private val activity: MainActivity, private val app: NewsApp, priva
     fun visit(page: String) {
         when (page) {
             MainActivity.SUMMARY -> shell.go(Screen.Digest)
-            MainActivity.OFFLINE, MainActivity.UPDATES -> {
-                shell.go(Screen.Settings)
-                shell.spot = page
-            }
+            MainActivity.OFFLINE -> shell.settings(Rubric.READING, OFFLINE)
+            MainActivity.UPDATES -> shell.settings(Rubric.UPDATES)
             else -> if (page.startsWith(MainActivity.ARTICLE)) app.scope.launch {
                 app.news.awaitLoaded()
                 val link = page.removePrefix(MainActivity.ARTICLE)

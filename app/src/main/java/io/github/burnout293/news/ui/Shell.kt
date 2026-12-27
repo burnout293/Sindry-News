@@ -22,6 +22,12 @@ sealed interface Screen {
     data object Search : Screen
     data object Saved : Screen
     data object Settings : Screen
+
+    /** One page of the settings. */
+    data class Part(val rubric: Rubric) : Screen
+
+    /** Looks for a setting. */
+    data object Find : Screen
     data object Sources : Screen
     data object MyAi : Screen
     data object Notices : Screen
@@ -68,7 +74,7 @@ class Shell(private val scope: CoroutineScope) {
     /** Moves on each minute, for "il y a 5 min" and the quiet hours. */
     var now by mutableStateOf(System.currentTimeMillis())
 
-    /** The part of the settings to bring on screen. */
+    /** The section of the settings to bring on screen. */
     var spot by mutableStateOf<String?>(null)
 
     var summarizing by mutableStateOf(false)
@@ -86,6 +92,16 @@ class Shell(private val scope: CoroutineScope) {
         // Asked for from outside, a page may already be open further down.
         screens.remove(next)
         screens.add(next)
+    }
+
+    /** Opens a page of the settings over their list, at [section]; [inside] is a page that this one opens. */
+    fun settings(rubric: Rubric, section: String? = null, inside: Screen? = null) {
+        sheets.clear()
+        hush()
+        val pages = listOfNotNull(Screen.Settings, Screen.Part(rubric), inside)
+        screens.removeAll { it == Screen.Settings || it == Screen.Find || it is Screen.Part || it in pages }
+        screens.addAll(pages)
+        spot = section
     }
 
     fun show(sheet: Sheet) {

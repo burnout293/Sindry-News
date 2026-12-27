@@ -28,6 +28,10 @@ android {
         targetSdk = 36
         versionCode = 5
         versionName = "0.4.1"
+
+        // What is new, shown in the settings: the same text as on GitHub.
+        val news = rootProject.file("nouveautes/$versionName.md").takeIf { it.exists() }?.readText()?.trim().orEmpty()
+        buildConfigField("String", "NEWS", "\"" + news.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "\\n") + "\"")
     }
 
     signingConfigs {

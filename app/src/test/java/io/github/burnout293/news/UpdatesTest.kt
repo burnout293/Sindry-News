@@ -71,8 +71,12 @@ class UpdatesTest {
     private var visible = false
     private var busy = false
 
+    /** The permissions of the app itself, read before a pretend one takes its place. */
+    private var declared = emptyList<String>()
+
     @Before
     fun prepare() {
+        declared = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toList()
         server.createContext("/") { exchange ->
             asked += exchange.requestURI.path
             agents += exchange.requestHeaders.getFirst("User-Agent")
@@ -99,6 +103,8 @@ class UpdatesTest {
         shadowOf(app.packageManager).installPackage(info(4, "aa"))
         archive()
         jobs.cancelAll()
+        // Made here once: two threads asking for it at the same time would each get their own.
+        assertTrue(sessions.isEmpty())
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
     }
 
@@ -384,8 +390,11 @@ class UpdatesTest {
 
     @Test
     fun onlyTheNeededPermissions() {
-        val all = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toList()
-        listOf("RECEIVE_SMS", "READ_SMS", "BIND_ACCESSIBILITY_SERVICE", "BIND_NOTIFICATION_LISTENER_SERVICE").forEach { assertFalse(it, "android.permission.$it" in all) }
+        val known = setOf(
+            "INTERNET", "ACCESS_NETWORK_STATE", "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+            "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION",
+        )
+        assertEquals(known, declared.filter { it.startsWith("android.permission.") }.map { it.removePrefix("android.permission.") }.toSet())
     }
 
     private companion object {

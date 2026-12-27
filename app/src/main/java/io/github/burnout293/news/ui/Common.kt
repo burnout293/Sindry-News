@@ -1,6 +1,8 @@
 package io.github.burnout293.news.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,15 +36,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onPlaced
@@ -59,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.burnout293.news.R
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @Composable
 fun Glyph(@DrawableRes id: Int, label: String?, modifier: Modifier = Modifier, size: Dp = 22.dp, tint: Color = Color.White) =
@@ -104,6 +113,32 @@ fun Chip(text: String, on: Boolean, role: Role = Role.RadioButton, onClick: () -
 @Composable
 fun <T> Choices(options: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit) = Flow {
     options.forEach { (value, text) -> Chip(text, value == chosen) { onChoose(value) } }
+}
+
+/** One of several choices, with what it does. */
+@Composable
+fun ChoiceLine(text: String, why: String, on: Boolean, onClick: () -> Unit) {
+    val look = LocalLook.current
+    Row(Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton, onClick = onClick).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(22.dp).border(if (on) 7.dp else 1.5.dp, if (on) look.accent else look.dim, CircleShape))
+        Column(Modifier.weight(1f)) {
+            Text(text, style = if (on) Type.strong else Type.body)
+            Hint(why)
+        }
+    }
+}
+
+/** What is there, then what is not. */
+@Composable
+fun Points(yes: List<String>, no: List<String> = emptyList()) = Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    @Composable
+    fun Line(text: String, there: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val ink = if (there) Color.White else LocalLook.current.dim
+        Glyph(if (there) R.drawable.g_check else R.drawable.g_x, if (no.isEmpty()) null else if (there) "Oui" else "Non", size = 20.dp, tint = ink)
+        Text(text, Modifier.weight(1f), style = Type.small, color = ink)
+    }
+    yes.forEach { Line(it, true) }
+    no.forEach { Line(it, false) }
 }
 
 @Composable
@@ -179,31 +214,49 @@ fun MainButton(text: String, ready: Boolean, modifier: Modifier = Modifier, busy
 }
 
 @Composable
-fun TopBar(title: String, onBack: () -> Unit) = Row(
-    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 18.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+fun TopBar(title: String, action: @Composable () -> Unit = {}, onBack: () -> Unit) = Row(
+    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 7.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     GlyphButton(R.drawable.g_arrow_left, "Retour", onClick = onBack)
-    Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, style = Type.title)
+    Text(title, Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, style = Type.title)
+    action()
 }
 
-/** Goes to the top of the page by itself when [Shell.spot] names it. */
+/** The page of the settings around its sections. */
+class Frame(val title: String, val scroll: ScrollState)
+
+val LocalFrame = compositionLocalOf<Frame?> { null }
+
+/** Goes to the top of the page by itself when [Shell.spot] names it, and shines a moment: near the end of a page it cannot go that high. */
 @Composable
-fun Modifier.spot(name: String, scroll: ScrollState): Modifier {
+private fun Modifier.spot(name: String, scroll: ScrollState): Modifier {
     val shell = LocalShell.current
     val y = remember { intArrayOf(0) }
+    val light = remember { Animatable(0f) }
+    val color = LocalLook.current.accent
+    val beat = rememberCoroutineScope()
     LaunchedEffect(shell.spot) {
         if (shell.spot != name) return@LaunchedEffect
         withFrameNanos {} // Everything has its place after the first drawing.
         scroll.scrollTo(y[0])
+        beat.launch {
+            light.snapTo(.16f)
+            light.animateTo(0f, tween(900, delayMillis = 700))
+        }
         shell.spot = null
     }
-    return onPlaced { y[0] = it.positionInParent().y.roundToInt() }
+    return onPlaced { y[0] = it.positionInParent().y.roundToInt() }.drawBehind {
+        if (light.value > 0f) drawRoundRect(color, Offset(-8.dp.toPx(), 0f), Size(size.width + 16.dp.toPx(), size.height), CornerRadius(12.dp.toPx()), alpha = light.value)
+    }
 }
 
 @Composable
-fun Section(title: String, why: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-    HorizontalDivider(Modifier.padding(bottom = 16.dp), color = LocalLook.current.rule)
-    Text(title, Modifier.padding(bottom = 8.dp).semantics { heading() }, style = Type.strong.copy(fontSize = Type.heading.fontSize * .88f))
+fun Section(title: String, why: String? = null, modifier: Modifier = Modifier, first: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Column(
+    (LocalFrame.current?.let { modifier.spot(title, it.scroll) } ?: modifier).fillMaxWidth().padding(bottom = 20.dp),
+) {
+    if (!first) HorizontalDivider(Modifier.padding(bottom = 16.dp), color = LocalLook.current.rule)
+    // The name of the page is already above.
+    if (title != LocalFrame.current?.title) Text(title, Modifier.padding(bottom = 8.dp).semantics { heading() }, style = Type.strong.copy(fontSize = Type.heading.fontSize * .88f))
     if (why != null) Text(why, Modifier.padding(bottom = 10.dp), style = Type.small, color = LocalLook.current.dim)
     content()
 }

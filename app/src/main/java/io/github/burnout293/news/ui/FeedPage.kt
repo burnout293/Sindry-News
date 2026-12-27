@@ -129,7 +129,7 @@ fun FeedPage(runner: Runner) {
                         when {
                             news.articles.isEmpty() && !online -> "Connecte-toi une première fois pour recevoir tes actualités."
                             news.failed && news.articles.isEmpty() -> "Aucune source ne répond pour le moment. Tire la page vers le bas pour réessayer."
-                            shell.part == Scope.Of(Theme.LOCAL) && config.region == null -> "Choisis ta région dans les réglages, partie Sources, pour lire ton actualité locale."
+                            shell.part == Scope.Of(Theme.LOCAL) && config.region == null -> "Choisis ta région dans Réglages > Mon fil pour lire ton actualité locale."
                             else -> "Aucun article ici pour le moment. Vérifie tes sources et tes tags masqués dans les réglages."
                         },
                         Modifier.padding(vertical = 12.dp),

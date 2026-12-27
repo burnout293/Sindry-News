@@ -6,7 +6,9 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,9 +29,9 @@ import io.github.burnout293.news.system.Notices
 import io.github.burnout293.news.update.UpdateMode
 import io.github.burnout293.news.update.UpdateStep
 
-/** What to do of a new version, and the one that waits. */
+/** What to do of a new version, the one that waits, and what this one brought. */
 @Composable
-fun UpdatesSection(activity: MainActivity, runner: Runner, modifier: Modifier = Modifier) {
+fun UpdateSettings(activity: MainActivity, runner: Runner) {
     val updates = LocalApp.current.updates
     val now by updates.state.collectAsState()
     val returns by activity.returns.collectAsState()
@@ -46,19 +48,20 @@ fun UpdatesSection(activity: MainActivity, runner: Runner, modifier: Modifier = 
         }
     }
 
-    Section("Mises à jour", "Les nouvelles versions viennent de la page de Sindry News sur GitHub.", modifier) {
-        Choices(UpdateMode.entries.map { it to it.label }, now.mode) { mode ->
-            updates.choose(mode)
-            if (mode != UpdateMode.OFF && !canNotify && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    Section(Rubric.UPDATES.label, "Les nouvelles versions viennent de la page de Sindry News sur GitHub.", first = true) {
+        Column(Modifier.selectableGroup()) {
+            UpdateMode.entries.forEach { mode ->
+                val why = when (mode) {
+                    UpdateMode.AUTO -> if (Build.VERSION.SDK_INT >= 31) "Cherche une fois par jour, puis installe quand l’appli est fermée." else "Cherche une fois par jour et télécharge. Ton Android te demandera ensuite de confirmer l’installation."
+                    UpdateMode.TELL -> "Cherche une fois par jour et te prévient. Rien n’est téléchargé sans toi."
+                    UpdateMode.OFF -> "Ne cherche que si tu touches « Vérifier maintenant »."
+                }
+                ChoiceLine(mode.label, why, mode == now.mode) {
+                    updates.choose(mode)
+                    if (mode != UpdateMode.OFF && !canNotify && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
         }
-        Hint(
-            when (now.mode) {
-                UpdateMode.AUTO -> if (Build.VERSION.SDK_INT >= 31) "Une fois par jour, Sindry News cherche une nouvelle version et l’installe quand l’appli est fermée." else "Une fois par jour, Sindry News cherche une nouvelle version et la télécharge. Ton Android te demandera ensuite de confirmer l’installation."
-                UpdateMode.TELL -> "Une fois par jour, Sindry News cherche une nouvelle version et te prévient. Rien n’est téléchargé sans toi."
-                UpdateMode.OFF -> "Sindry News ne cherche rien, sauf si tu touches « Vérifier maintenant »."
-            },
-            Modifier.padding(top = 10.dp, bottom = 6.dp),
-        )
         if (now.mode == UpdateMode.AUTO) SwitchLine("Utiliser les données mobiles", now.mobile, updates::useMobile)
         if (now.mode == UpdateMode.TELL && !canNotify) {
             Text("Android bloque les notifications : la nouvelle version sera seulement annoncée ici.", Modifier.padding(vertical = 6.dp), style = Type.body)
@@ -72,7 +75,9 @@ fun UpdatesSection(activity: MainActivity, runner: Runner, modifier: Modifier = 
                 runner.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${activity.packageName}".toUri()), "Réglage introuvable sur ce téléphone")
             }
         }
-        Text("Version ${BuildConfig.VERSION_NAME}", Modifier.padding(vertical = 8.dp), style = Type.strong)
+    }
+    Section("Version installée") {
+        Text("Sindry News ${BuildConfig.VERSION_NAME}", Modifier.padding(bottom = 10.dp), style = Type.body)
         val found = now.found
         if (found != null) {
             Text("La version ${found.version} est disponible.", Modifier.padding(bottom = 6.dp), style = Type.body)
@@ -90,4 +95,6 @@ fun UpdatesSection(activity: MainActivity, runner: Runner, modifier: Modifier = 
             PillButton("Vérifier maintenant", onClick = updates::checkNow)
         }
     }
+    val news = BuildConfig.NEWS.lines().map { it.removePrefix("-").trim() }.filter { it.isNotEmpty() }
+    if (news.isNotEmpty()) Section("Nouveautés de cette version") { Points(news) }
 }

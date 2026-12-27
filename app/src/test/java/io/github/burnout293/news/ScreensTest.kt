@@ -17,9 +17,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
@@ -42,6 +47,8 @@ import io.github.burnout293.news.data.AiKind
 import io.github.burnout293.news.data.Alert
 import io.github.burnout293.news.data.AppJson
 import io.github.burnout293.news.data.Config
+import io.github.burnout293.news.data.LookStyle
+import io.github.burnout293.news.data.TextSize
 import io.github.burnout293.news.data.Theme
 import io.github.burnout293.news.feed.Article
 import io.github.burnout293.news.feed.Block
@@ -54,6 +61,9 @@ import io.github.burnout293.news.system.MorningReceiver
 import io.github.burnout293.news.system.Notices
 import io.github.burnout293.news.system.Planner
 import io.github.burnout293.news.system.VoiceService
+import io.github.burnout293.news.ui.Rubric
+import io.github.burnout293.news.ui.SETTINGS
+import io.github.burnout293.news.ui.Screen
 import io.github.burnout293.news.update.Release
 import io.github.burnout293.news.update.UpdateMode
 import io.github.burnout293.news.update.UpdateState
@@ -251,12 +261,12 @@ class ScreensTest {
     fun settings() {
         start(Config(offline = true, brief = true, muted = listOf("Football"), followed = listOf("Climat")))
         screen.onNodeWithContentDescription("Réglages").performClick()
-        wait("Ceux que tu vois en haut du fil")
+        wait("1 sujet suivi, 1 tag")
         shot("11-reglages")
-        listOf("Lecture hors connexion", "Mots bloqués", "Notifications", "Tuile rapide").forEachIndexed { i, title ->
-            screen.onNodeWithText(title).performScrollTo()
-            shot("12-reglages-$i")
-        }
+        screen.onNodeWithText("À propos").performScrollTo()
+        shot("12-reglages-bas")
+        screen.onNodeWithText("Notifications et calme").performScrollTo().performClick()
+        wait("Horaires calmes")
         screen.onNodeWithText("Ajouter un horaire").performScrollTo().performClick()
         wait("Nouvel horaire calme")
         shot("13-horaire")
@@ -270,12 +280,118 @@ class ScreensTest {
         tap("Ajouter cet horaire")
         wait("Horaire ajouté")
         assertEquals(1, app.store.config.value.calm.size)
+        // The page, the list, then the feed: each where it was left.
+        screen.onNodeWithContentDescription("Retour").performClick()
+        wait("1 horaire calme")
+        screen.onNodeWithContentDescription("Retour").performClick()
+        wait(articles[0].title)
+    }
+
+    private fun open(rubric: Rubric, section: String? = null, inside: Screen? = null) {
+        scenario!!.onActivity { it.shell!!.settings(rubric, section, inside) }
+        screen.waitForIdle()
+    }
+
+    /** Everything written on the page, on screen or below. */
+    private fun written(node: SemanticsNode = screen.onAllNodes(isRoot()).onFirst().fetchSemanticsNode()): List<String> =
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.children.flatMap { written(it) }
+
+    private fun headings() = screen.onAllNodes(isHeading()).fetchSemanticsNodes().flatMap { written(it) }
+
+    private val full = Config(
+        offline = true, brief = true, alerts = Alert.entries.toSet(), followed = listOf("Climat"), boosted = listOf("Espace"), muted = listOf("Football"),
+        words = listOf("horoscope"), blocked = listOf("Un média"), downloadNotice = true, quiet = true,
+    )
+
+    @Test
+    fun theSearchKnowsEverySection() {
+        shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        app.updates.choose(UpdateMode.AUTO)
+        start(full)
+        SETTINGS.groupBy { it.rubric to it.inside }.forEach { (page, settings) ->
+            open(page.first, inside = page.second)
+            val title = if (page.second == null) page.first.label else "Notifications"
+            wait(title)
+            screen.waitUntil(5_000) { headings().firstOrNull() == title }
+            shot("40-${page.first.name.lowercase()}" + if (page.second != null) "-detail" else "")
+            // The name of the page is not said twice, and no section is forgotten.
+            assertEquals(settings.map { it.section }.filter { it != title }.toSet(), headings().drop(1).toSet())
+            val all = written()
+            settings.forEach { setting -> setting.names.forEach { assertTrue("$it in $title", it in all) } }
+        }
+        assertEquals(Rubric.entries.toSet(), SETTINGS.map { it.rubric }.toSet())
+    }
+
+    @Test
+    fun searchLeadsToTheSetting() {
+        start(full)
+        screen.onNodeWithContentDescription("Réglages").performClick()
+        tap("Chercher un réglage")
+        screen.onNode(hasSetTextAction()).performTextInput("zzz")
+        wait("Aucun réglage avec ce mot")
+        screen.onNodeWithContentDescription("Effacer").performClick()
+        screen.onNode(hasSetTextAction()).performTextInput("WIFI mobile")
+        wait("Lecture, Lecture hors connexion")
+        shot("41-recherche")
+        tap("Wi-Fi et mobile")
+        wait("Articles gardés")
+        shot("42-trouve")
+        screen.onNodeWithText("Lecture hors connexion").assertIsDisplayed()
+        // The search is over: back leads to the list.
+        screen.onNodeWithContentDescription("Retour").performClick()
+        wait("Goûts et filtres")
+        screen.onNodeWithText("À propos").performScrollTo()
+        // A page opened by another one: back goes through both.
+        open(Rubric.NOTICES, "Quand et combien", Screen.Notices)
+        wait("Au plus par jour")
+        screen.waitForIdle()
+        screen.onNodeWithText("Heures calmes").assertIsDisplayed()
+        screen.onNodeWithContentDescription("Retour").performClick()
+        wait("Notifications et calme")
+        // What is already open is not opened twice.
+        open(Rubric.READING)
+        scenario!!.onActivity { assertEquals(listOf(Screen.Feed, Screen.Settings, Screen.Part(Rubric.READING)), it.shell!!.screens.toList()) }
+    }
+
+    @Test
+    fun looks() {
+        start()
+        open(Rubric.LOOK)
+        LookStyle.entries.forEach { style ->
+            screen.onNodeWithText(style.label).performClick()
+            screen.waitForIdle()
+            assertEquals(style, app.store.config.value.style)
+            shot("43-apparence-${style.name.lowercase()}")
+        }
+        screen.onNodeWithText("Grand").performScrollTo().performClick()
+        assertEquals(TextSize.LARGE, app.store.config.value.textSize)
+        app.tiles.mark(true)
+        open(Rubric.TILE)
+        wait("Elle est dans ton volet.")
+        shot("44-tuile-ajoutee")
+    }
+
+    @Test
+    @Setup(fontScale = 2f)
+    fun largestText() {
+        start(full)
+        open(Rubric.FEED)
+        screen.onNodeWithContentDescription("Retour").performClick()
+        wait("Chercher un réglage")
+        shot("45-grand-texte")
+        listOf(Rubric.LOOK, Rubric.UPDATES, Rubric.TILE).forEach {
+            open(it)
+            wait(it.label)
+            shot("46-grand-texte-${it.name.lowercase()}")
+        }
     }
 
     @Test
     fun sources() {
         start()
         screen.onNodeWithContentDescription("Réglages").performClick()
+        tap("Mon fil")
+        wait("Choisir mes sources")
         tap("Choisir mes sources")
         wait("Généralistes")
         shot("15-sources")
@@ -299,6 +415,8 @@ class ScreensTest {
         screen.onNodeWithContentDescription("Retour").performClick()
         wait("Lire le résumé")
         screen.onNodeWithContentDescription("Réglages").performClick()
+        tap("Mon IA")
+        wait("Changer d’IA")
         screen.onNodeWithText("Changer d’IA").performScrollTo().performClick()
         wait("Fournisseur")
         shot("19-mon-ia")
@@ -374,6 +492,8 @@ class ScreensTest {
         shadowOf(app).grantPermissions("android.permission.POST_NOTIFICATIONS")
         start(Config(offline = false, followed = listOf("Climat")))
         screen.onNodeWithContentDescription("Réglages").performClick()
+        wait("Aucune notification")
+        tap("Notifications et calme")
         wait("Aucune n’est active.")
         screen.onNodeWithText("Régler mes notifications").performScrollTo().performClick()
         wait("Une fois par jour")
@@ -449,7 +569,7 @@ class ScreensTest {
         @Suppress("UNCHECKED_CAST")
         val state = Updates::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(app.updates) as MutableStateFlow<UpdateState>
         scenario!!.onActivity { it.wanted.value = MainActivity.UPDATES }
-        wait("Mises à jour")
+        wait("Version installée")
         shot("35-mises-a-jour-depart")
         assertTrue(screen.onAllNodesWithText("Utiliser les données mobiles").fetchSemanticsNodes().isEmpty())
         screen.runOnIdle { state.update { it.copy(found = Release("0.9.0", "Une page plus claire.\nUn défaut corrigé.", "https://example.org/a.apk", 3_400_000, null)) } }

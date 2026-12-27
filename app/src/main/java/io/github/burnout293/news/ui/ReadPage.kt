@@ -141,12 +141,14 @@ private fun Crashed(onAgain: () -> Unit, onBrowser: () -> Unit) = Column(Modifie
     }
 }
 
+/** The text of an article. */
+fun reading(size: TextSize) = Type.body.copy(fontSize = size.sp.sp, lineHeight = (size.sp * 1.55f).sp)
+
 @Composable
 private fun Clean(article: Article, page: Page?, failed: Boolean, runner: Runner) {
     val shell = LocalShell.current
     val config = LocalConfig.current
-    val size = config.textSize.sp
-    val style = Type.body.copy(fontSize = size.sp, lineHeight = (size * 1.55f).sp)
+    val style = reading(config.textSize)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = bottomRoom())) {
         item("size") {
             Row(Modifier.padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

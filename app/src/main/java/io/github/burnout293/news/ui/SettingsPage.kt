@@ -1,175 +1,155 @@
 package io.github.burnout293.news.ui
 
-import android.Manifest
-import android.content.Intent
-import android.os.Build
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.burnout293.news.BuildConfig
 import io.github.burnout293.news.MainActivity
 import io.github.burnout293.news.R
-import io.github.burnout293.news.data.BriefKind
-import io.github.burnout293.news.data.LookStyle
-import io.github.burnout293.news.data.Opening
-import io.github.burnout293.news.data.Order
-import io.github.burnout293.news.data.ReadStyle
-import io.github.burnout293.news.data.Theme
-import io.github.burnout293.news.data.clock
-import io.github.burnout293.news.data.showing
-import io.github.burnout293.news.feed.Tags
 import io.github.burnout293.news.system.Notices
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+
+/** The pages of the settings, in their order. The [common] ones are the same in every Sindry app. */
+enum class Rubric(val label: String, @param:DrawableRes val glyph: Int, val common: Boolean = false) {
+    FEED("Mon fil", R.drawable.g_newspaper),
+    TASTE("Goûts et filtres", R.drawable.g_thumbs_up),
+    READING("Lecture", R.drawable.g_book_open),
+    NOTICES("Notifications et calme", R.drawable.g_bell),
+    AI("Mon IA", R.drawable.g_sparkles),
+    LOOK("Apparence", R.drawable.g_palette, true),
+    TILE("Tuile rapide", R.drawable.g_layout_grid, true),
+    UPDATES("Mises à jour", R.drawable.g_refresh_cw, true),
+    BACKUP("Sauvegarde", R.drawable.g_upload, true),
+    ABOUT("À propos", R.drawable.g_info, true),
+}
+
+private fun many(n: Int, one: String, more: String) = if (n > 1) "$n $more" else "$n $one"
+
+private fun low(text: String) = text.replaceFirstChar(Char::lowercase)
+
+/** Where a page stands, in a few words. */
+@Composable
+private fun state(rubric: Rubric, activity: MainActivity): String {
+    val app = LocalApp.current
+    val config = LocalConfig.current
+    return when (rubric) {
+        Rubric.FEED -> many(config.themes.size, "thème", "thèmes") + ", " + low(config.order.label)
+        Rubric.TASTE -> listOfNotNull(
+            config.followed.size.takeIf { it > 0 }?.let { many(it, "sujet suivi", "sujets suivis") },
+            (config.boosted.size + config.muted.size).takeIf { it > 0 }?.let { many(it, "tag", "tags") },
+            config.words.size.takeIf { it > 0 }?.let { many(it, "mot bloqué", "mots bloqués") },
+            config.blocked.size.takeIf { it > 0 }?.let { many(it, "source bloquée", "sources bloquées") },
+        ).joinToString(", ").ifEmpty { "Rien pour le moment" }
+        Rubric.READING -> config.opening.label + if (config.offline) ", ${config.offlineCount} articles hors connexion" else ", en ligne seulement"
+        Rubric.NOTICES -> {
+            val returns by activity.returns.collectAsState()
+            val allowed = remember(returns) { Notices.allowed(activity) }
+            val on = noticesOn(config)
+            when {
+                on.isEmpty() -> "Aucune notification"
+                !allowed -> "Bloquées par Android"
+                on.size == 1 -> on[0].label
+                else -> "${on.size} notifications actives"
+            } + if (config.calm.isEmpty()) "" else ", " + many(config.calm.size, "horaire calme", "horaires calmes")
+        }
+        Rubric.AI -> config.ai?.let { "${it.label}, ${it.model}" } ?: "Aucune pour le moment"
+        Rubric.LOOK -> config.style.label + ", texte " + low(config.textSize.label)
+        Rubric.TILE -> {
+            val added by app.tiles.added.collectAsState()
+            if (added) "Dans ton volet" else "Pas encore dans ton volet"
+        }
+        Rubric.UPDATES -> {
+            val now by app.updates.state.collectAsState()
+            now.found?.let { "La version ${it.version} est disponible" } ?: "${now.mode.label}, version ${BuildConfig.VERSION_NAME}"
+        }
+        Rubric.BACKUP -> "Exporter ou restaurer"
+        Rubric.ABOUT -> "Sindry News ${BuildConfig.VERSION_NAME}"
+    }
+}
+
+/** The bar, the search and the room of a page of the settings. */
+@Composable
+fun SettingsFrame(title: String, search: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    val shell = LocalShell.current
+    val scroll = rememberScrollState()
+    LaunchedEffect(shell.spot) {
+        delay(2_000) // A section that is not there today must not be looked for later.
+        shell.spot = null
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(title, { if (search) GlyphButton(R.drawable.g_search, SEARCH) { shell.go(Screen.Find) } }) { shell.back() }
+        CompositionLocalProvider(LocalFrame provides remember(title, scroll) { Frame(title, scroll) }) {
+            Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = bottomRoom()), content = content)
+        }
+    }
+}
+
+/** The list of the pages. */
+@Composable
+fun SettingsPage(activity: MainActivity) = SettingsFrame("Réglages", search = false) {
+    val shell = LocalShell.current
+    val look = LocalLook.current
+    Row(
+        Modifier.padding(bottom = 10.dp).fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(look.card).clickable(role = Role.Button) { shell.go(Screen.Find) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Glyph(R.drawable.g_search, null, size = 20.dp)
+        Text(SEARCH, style = Type.body, color = look.dim)
+    }
+    Rubrics(activity)
+}
 
 @Composable
-fun SettingsPage(activity: MainActivity, runner: Runner) {
-    val app = LocalApp.current
+fun Rubrics(activity: MainActivity) {
     val shell = LocalShell.current
-    val config = LocalConfig.current
-    val offline by app.offline.state.collectAsState()
-    val returns by activity.returns.collectAsState()
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(runner::export) }
-    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(runner::restore) }
-    val canNotify = remember(returns) { Notices.allowed(activity) }
+    Rubric.entries.forEachIndexed { i, rubric ->
+        val top = i == 0 || rubric.common != Rubric.entries[i - 1].common
+        if (top && rubric.common) Hint("L’appli", Modifier.padding(top = 26.dp, bottom = 8.dp).semantics { heading() })
+        RubricLine(rubric, rubric.label, state(rubric, activity), line = !top, chevron = true) { shell.settings(rubric) }
+    }
+}
 
-    val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Réglages") { shell.back() }
-        Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(start = 18.dp, end = 18.dp, bottom = bottomRoom())) {
-            Section("Thèmes", "Ceux que tu vois en haut du fil et dans le launcher.") {
-                Flow {
-                    Theme.entries.forEach { theme ->
-                        val on = theme !in config.hiddenThemes
-                        Chip(theme.label, on, Role.Checkbox) { runner.edit { it.showing(theme, !on) } }
-                    }
-                }
-            }
-            Section("Sources") {
-                PillButton("Choisir mes sources", glyph = R.drawable.g_globe) { shell.go(Screen.Sources) }
-                Box(Modifier.height(8.dp))
-                ValueLine("Actualité locale", config.region ?: "Choisir ma région") { shell.show(Sheet.Region) }
-            }
-            Section("Ordre du fil", "Un tag mis en avant remonte un peu, même dans l’ordre des plus récents.") {
-                Choices(Order.entries.map { it to it.label }, config.order) { order -> runner.edit { it.copy(order = order) } }
-                Box(Modifier.height(8.dp))
-                SwitchLine("Regrouper la même information", config.group) { on -> runner.edit { it.copy(group = on) } }
-            }
-            Section("Articles lus") { Choices(ReadStyle.entries.map { it to it.label }, config.reads) { reads -> runner.edit { it.copy(reads = reads) } } }
-            Section("Sujets suivis", "Chacun a sa puce en haut du fil.") {
-                Removables(config.followed, "Aucun. Touche les trois points d’un article, puis « Suivre un sujet ».", { it }, runner::unfollow)
-            }
-            Section("Ouvrir un article") { Choices(Opening.entries.map { it to it.label }, config.opening) { opening -> runner.edit { it.copy(opening = opening) } } }
-            Section("Lecture hors connexion", "Les articles se téléchargent en arrière-plan, texte et images. Tes articles enregistrés sont toujours gardés.", Modifier.spot(MainActivity.OFFLINE, scroll)) {
-                SwitchLine("Télécharger les articles", config.offline) { on -> runner.edit { it.copy(offline = on) } }
-                if (config.offline) {
-                    Hint("Connexion utilisée", Modifier.padding(vertical = 8.dp))
-                    Choices(listOf(false to "Wi-Fi seulement", true to "Wi-Fi et mobile"), config.offlineOnMobile) { mobile -> runner.edit { it.copy(offlineOnMobile = mobile) } }
-                    Hint("Articles gardés", Modifier.padding(top = 14.dp, bottom = 8.dp))
-                    Choices(listOf(50, 100, 200).map { it to "$it derniers" }, config.offlineCount) { count -> runner.edit { it.copy(offlineCount = count) } }
-                    Hint(
-                        when {
-                            offline.running -> "Téléchargement en cours…"
-                            offline.ready.isEmpty() -> "Aucun article téléchargé"
-                            else -> "${offline.ready.size} ${if (offline.ready.size > 1) "articles prêts" else "article prêt"}" + if (offline.at > 0) ", dernier téléchargement ${ago(offline.at, shell.now)}" else ""
-                        },
-                        Modifier.padding(top = 14.dp, bottom = 10.dp),
-                    )
-                    if (!offline.running) offline.problem?.let { Text("Au dernier téléchargement : $it", Modifier.padding(bottom = 10.dp), style = Type.body) }
-                    Flow {
-                        PillButton("Télécharger maintenant", glyph = R.drawable.g_download) { if (!offline.running) runner.downloadNow() }
-                        PillButton("Vider", glyph = R.drawable.g_trash_2, onClick = runner::clearDownloads)
-                    }
-                }
-            }
-            Section("Tags mis en avant") {
-                Removables(config.boosted, "Aucun. Touche les trois points d’un article, puis « Plus d’articles comme celui-ci ».", { it }) { tag -> runner.edit { it.copy(boosted = it.boosted - tag) } }
-            }
-            Section("Tags masqués") {
-                Removables(config.muted, "Aucun. Touche les trois points d’un article, puis « Moins d’articles comme celui-ci ».", { it }) { tag -> runner.edit { it.copy(muted = it.muted - tag) } }
-            }
-            Section("Mots bloqués", "Un article dont le titre contient un de ces mots n’apparaît plus.") {
-                var word by rememberSaveable { mutableStateOf("") }
-                fun add() {
-                    val new = word.trim()
-                    if (Tags.plain(new).isNotEmpty()) runner.edit { it.copy(words = (it.words + new).distinctBy(Tags::plain)) }
-                    word = ""
-                }
-                Field(word, { word = it }, "Ajouter un mot", options = KeyboardOptions(imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { add() })) {
-                    GlyphButton(R.drawable.g_plus, "Bloquer ce mot", onClick = ::add)
-                }
-                Box(Modifier.height(10.dp))
-                Removables(config.words, "Aucun mot bloqué.", { it }) { blocked -> runner.edit { it.copy(words = it.words - blocked) } }
-            }
-            Section("Horaires calmes", "À ces moments, le thème disparaît de « Tout » et du launcher. Sa puce reste accessible.") {
-                Removables(config.calm, "Aucun horaire.", { it.label }) { calm -> runner.edit { it.copy(calm = it.calm - calm) } }
-                PillButton("Ajouter un horaire", Modifier.padding(top = 10.dp), R.drawable.g_plus) { shell.show(Sheet.NewCalm()) }
-            }
-            Section("Notifications", "Choisis ce qui a le droit de te déranger, et quand.") {
-                val on = noticesOn(config)
-                Text(if (on.isEmpty()) "Aucune n’est active." else "Actives : " + on.joinToString(", ") { it.label.replaceFirstChar(Char::lowercase) } + ".", Modifier.padding(bottom = 10.dp), style = Type.body)
-                if (on.isNotEmpty() && !canNotify) Text("Android les bloque : tu ne recevras rien.", Modifier.padding(bottom = 10.dp), style = Type.body)
-                PillButton("Régler mes notifications", glyph = R.drawable.g_settings) { shell.go(Screen.Notices) }
-            }
-            Section("Mon IA", "Facultatif. Ton IA résume ton fil, avec ta propre clé.") {
-                Removables(listOfNotNull(config.ai), "Aucune IA pour le moment.", { "${it.label}, ${it.model}" }) {
-                    app.forgetAi()
-                    shell.say("IA et clé supprimées du téléphone")
-                }
-                Box(Modifier.height(10.dp))
-                Flow {
-                    PillButton(if (config.ai == null) "Ajouter mon IA" else "Changer d’IA", glyph = R.drawable.g_sparkles) { shell.go(Screen.MyAi) }
-                    PillButton("Envoyer mes actus à une appli", glyph = R.drawable.g_share_2, onClick = runner::shareFeed)
-                }
-                Hint("Sans clé, tu peux envoyer tes titres et leurs liens à l’appli de ton IA. Le résumé s’affiche alors chez elle.", Modifier.padding(top = 10.dp))
-            }
-            Section("Sources bloquées") {
-                Removables(config.blocked, "Aucune source bloquée.", { it }) { name -> runner.edit { it.copy(blocked = it.blocked - name) } }
-            }
-            Section("Apparence") { Choices(LookStyle.entries.map { it to it.label }, config.style) { style -> runner.edit { it.copy(style = style) } } }
-            Section("Tuile rapide", "« Télécharger les actus » se place dans le volet d’Android, à côté du Wi-Fi. Un appui télécharge les derniers articles pour les lire sans réseau.") {
-                val added by app.tiles.added.collectAsState()
-                var manual by remember { mutableStateOf(Build.VERSION.SDK_INT < 33) }
-                if (added) Text("Elle est dans ton volet.", style = Type.body)
-                else {
-                    if (manual) Text("Ouvre le volet d’Android en entier et touche le crayon. Fais ensuite glisser la tuile « Télécharger les actus » parmi les autres.", style = Type.body)
-                    else if (Build.VERSION.SDK_INT >= 33) PillButton("Ajouter la tuile", glyph = R.drawable.g_plus) { app.tiles.ask(activity) { there -> if (there) app.tiles.mark(true) else manual = true } }
-                }
-            }
-            UpdatesSection(activity, runner, Modifier.spot(MainActivity.UPDATES, scroll))
-            Section("Sauvegarde", "Sources, catégories, tags, mots et horaires dans un fichier. Ta clé d’IA n’y est pas.") {
-                Flow {
-                    PillButton("Exporter", glyph = R.drawable.g_download) { export.launch("sindry-news.json") }
-                    PillButton("Restaurer", glyph = R.drawable.g_upload) { restore.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
-                }
-            }
-            Section("À propos") {
-                Hint("Tes choix restent sur ton téléphone. Seul Sindry Launcher peut lire ton fil. Si tu ajoutes ton IA, les articles à résumer sont envoyés à son fournisseur.")
-                Hint("Sindry News ${BuildConfig.VERSION_NAME}. Les articles appartiennent à leurs médias.", Modifier.padding(top = 8.dp))
-            }
+@Composable
+fun RubricLine(rubric: Rubric, name: String, detail: String, line: Boolean, chevron: Boolean = false, onClick: () -> Unit) {
+    val look = LocalLook.current
+    if (line) HorizontalDivider(color = look.rule)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 66.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Glyph(rubric.glyph, null)
+        Column(Modifier.weight(1f)) {
+            Text(name, style = Type.strong)
+            Hint(detail)
         }
+        if (chevron) Glyph(R.drawable.g_chevron_down, null, Modifier.rotate(-90f), 20.dp, look.dim)
     }
 }

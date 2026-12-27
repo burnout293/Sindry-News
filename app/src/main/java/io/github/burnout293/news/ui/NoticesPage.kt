@@ -65,7 +65,7 @@ fun NoticesPage(activity: MainActivity, runner: Runner) {
     }
 
     @Composable
-    fun Kind(channel: Channel, why: String, on: Boolean, change: (Boolean) -> (Config) -> Config, content: @Composable ColumnScope.() -> Unit = {}) = Section(channel.label, why) {
+    fun Kind(channel: Channel, why: String, on: Boolean, change: (Boolean) -> (Config) -> Config, first: Boolean = false, content: @Composable ColumnScope.() -> Unit = {}) = Section(channel.label, why, first = first) {
         SwitchLine("Me prévenir", on) { switch(it, change(it)) }
         if (on) {
             content()
@@ -75,49 +75,47 @@ fun NoticesPage(activity: MainActivity, runner: Runner) {
 
     fun alert(kind: Alert): (Boolean) -> (Config) -> Config = { on -> { it.copy(alerts = if (on) it.alerts + kind else it.alerts - kind) } }
 
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Notifications") { shell.back() }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = bottomRoom())) {
-            if (!canNotify && noticesOn(config).isNotEmpty()) Section("Android les bloque toutes", "Tant que Sindry News n’a pas l’autorisation, tu ne recevras rien.") {
-                PillButton("Autoriser les notifications", main = true) {
-                    runner.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, here), "Réglage introuvable sur ce téléphone")
+    SettingsFrame("Notifications") {
+        val warn = !canNotify && noticesOn(config).isNotEmpty()
+        if (warn) Section("Android les bloque toutes", "Tant que Sindry News n’a pas l’autorisation, tu ne recevras rien.", first = true) {
+            PillButton("Autoriser les notifications", main = true) {
+                runner.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, here), "Réglage introuvable sur ce téléphone")
+            }
+        }
+        Kind(Channel.MORNING, "Une fois par jour, les 5 titres principaux. Ton téléphone peut la retarder un peu.", config.brief, { on -> { it.copy(brief = on) } }, first = !warn) {
+            ValueLine("Heure", clock(config.briefAt)) { shell.show(Sheet.Hour("Heure du résumé", config.briefAt) { at -> runner.edit { it.copy(briefAt = at) } }) }
+            Hint("Contenu", Modifier.padding(vertical = 8.dp))
+            Choices(BriefKind.entries.map { it to it.label }, config.briefKind) { kind ->
+                runner.edit { it.copy(briefKind = kind) }
+                if (kind == BriefKind.AI && config.ai == null) shell.say("Ajoute ton IA dans Mon IA pour recevoir son résumé")
+            }
+            Hint("Si l’IA ne répond pas, tu reçois les 5 titres.", Modifier.padding(top = 8.dp))
+        }
+        Kind(Channel.BIG, "Au moins 3 de tes médias parlent du même événement.", Alert.BIG in config.alerts, alert(Alert.BIG))
+        Kind(Channel.SUBJECT, "Un nouvel article parle d’un sujet que tu suis.", Alert.SUBJECT in config.alerts, alert(Alert.SUBJECT)) {
+            Removables(config.followed, "Tu ne suis aucun sujet. Touche les trois points d’un article, puis « Suivre un sujet ».", { it }, runner::unfollow)
+        }
+        Kind(Channel.MEDIA, "Chaque nouvel article des médias que tu coches.", Alert.MEDIA in config.alerts, alert(Alert.MEDIA)) {
+            Flow {
+                Catalog.chosen(config).forEach { source ->
+                    val on = source.id in config.alertSources
+                    Chip(source.name, on, Role.Checkbox) { runner.edit { it.copy(alertSources = if (on) it.alertSources - source.id else it.alertSources + source.id) } }
                 }
             }
-            Kind(Channel.MORNING, "Une fois par jour, les 5 titres principaux. Ton téléphone peut la retarder un peu.", config.brief, { on -> { it.copy(brief = on) } }) {
-                ValueLine("Heure", clock(config.briefAt)) { shell.show(Sheet.Hour("Heure du résumé", config.briefAt) { at -> runner.edit { it.copy(briefAt = at) } }) }
-                Hint("Contenu", Modifier.padding(vertical = 8.dp))
-                Choices(BriefKind.entries.map { it to it.label }, config.briefKind) { kind ->
-                    runner.edit { it.copy(briefKind = kind) }
-                    if (kind == BriefKind.AI && config.ai == null) shell.say("Ajoute ton IA dans les réglages pour recevoir son résumé")
-                }
-                Hint("Si l’IA ne répond pas, tu reçois les 5 titres.", Modifier.padding(top = 8.dp))
+            if (Catalog.chosen(config).none { it.id in config.alertSources }) Hint("Coche au moins un média.", Modifier.padding(top = 8.dp))
+        }
+        Kind(Channel.DOWNLOAD, "L’avancement et le résultat, quand tu lances toi-même un téléchargement.", config.downloadNotice, { on -> { it.copy(downloadNotice = on) } })
+        Section(Channel.VOICE.label, "Toujours affichée pendant l’écoute : Android l’exige pour lire écran éteint.") { Sound(Channel.VOICE) }
+        if (config.alerts.isNotEmpty()) Section("Quand et combien", "Pour les infos importantes, les sujets suivis et les médias choisis. Sindry News regarde environ une fois par heure, même en données mobiles.") {
+            SwitchLine("Heures calmes", config.quiet) { on -> runner.edit { it.copy(quiet = on) } }
+            if (config.quiet) {
+                ValueLine("De", clock(config.quietFrom)) { shell.show(Sheet.Hour("Début des heures calmes", config.quietFrom) { at -> runner.edit { it.copy(quietFrom = at) } }) }
+                ValueLine("À", clock(config.quietTo)) { shell.show(Sheet.Hour("Fin des heures calmes", config.quietTo) { at -> runner.edit { it.copy(quietTo = at) } }) }
+                Hint("Ce qui paraît à ces heures n’est pas signalé après. Le résumé du matin arrive quand même.", Modifier.padding(top = 4.dp))
             }
-            Kind(Channel.BIG, "Au moins 3 de tes médias parlent du même événement.", Alert.BIG in config.alerts, alert(Alert.BIG))
-            Kind(Channel.SUBJECT, "Un nouvel article parle d’un sujet que tu suis.", Alert.SUBJECT in config.alerts, alert(Alert.SUBJECT)) {
-                Removables(config.followed, "Tu ne suis aucun sujet. Touche les trois points d’un article, puis « Suivre un sujet ».", { it }, runner::unfollow)
-            }
-            Kind(Channel.MEDIA, "Chaque nouvel article des médias que tu coches.", Alert.MEDIA in config.alerts, alert(Alert.MEDIA)) {
-                Flow {
-                    Catalog.chosen(config).forEach { source ->
-                        val on = source.id in config.alertSources
-                        Chip(source.name, on, Role.Checkbox) { runner.edit { it.copy(alertSources = if (on) it.alertSources - source.id else it.alertSources + source.id) } }
-                    }
-                }
-                if (Catalog.chosen(config).none { it.id in config.alertSources }) Hint("Coche au moins un média.", Modifier.padding(top = 8.dp))
-            }
-            Kind(Channel.DOWNLOAD, "L’avancement et le résultat, quand tu lances toi-même un téléchargement.", config.downloadNotice, { on -> { it.copy(downloadNotice = on) } })
-            Section(Channel.VOICE.label, "Toujours affichée pendant l’écoute : Android l’exige pour lire écran éteint.") { Sound(Channel.VOICE) }
-            if (config.alerts.isNotEmpty()) Section("Quand et combien", "Pour les infos importantes, les sujets suivis et les médias choisis. Sindry News regarde environ une fois par heure, même en données mobiles.") {
-                SwitchLine("Heures calmes", config.quiet) { on -> runner.edit { it.copy(quiet = on) } }
-                if (config.quiet) {
-                    ValueLine("De", clock(config.quietFrom)) { shell.show(Sheet.Hour("Début des heures calmes", config.quietFrom) { at -> runner.edit { it.copy(quietFrom = at) } }) }
-                    ValueLine("À", clock(config.quietTo)) { shell.show(Sheet.Hour("Fin des heures calmes", config.quietTo) { at -> runner.edit { it.copy(quietTo = at) } }) }
-                    Hint("Ce qui paraît à ces heures n’est pas signalé après. Le résumé du matin arrive quand même.", Modifier.padding(top = 4.dp))
-                }
-                Box(Modifier.height(8.dp))
-                Hint("Au plus par jour", Modifier.padding(vertical = 8.dp))
-                Choices(listOf(3 to "3", 5 to "5", 10 to "10", 0 to "Sans limite"), config.alertMost) { most -> runner.edit { it.copy(alertMost = most) } }
-            }
+            Box(Modifier.height(8.dp))
+            Hint("Au plus par jour", Modifier.padding(vertical = 8.dp))
+            Choices(listOf(3 to "3", 5 to "5", 10 to "10", 0 to "Sans limite"), config.alertMost) { most -> runner.edit { it.copy(alertMost = most) } }
         }
     }
 }

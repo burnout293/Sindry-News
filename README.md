@@ -17,6 +17,7 @@ d'actualités de Sindry Launcher. Usage personnel, sans compte ni publicité.
 | **Dans le launcher** | plus ou moins d'articles comme celui-ci, masquer une source, choisir les thèmes, actualiser |
 | **Tuile rapide** | *Télécharger les actus*, dans le volet d'Android, pour lire sans réseau |
 | **Mises à jour** | depuis les versions publiées ici : automatique, prévenir ou ne rien faire ; données mobiles au choix |
+| **Réglages** | dix pages courtes, avec aperçus, et une recherche qui trouve chaque réglage |
 | **Et aussi** | articles enregistrés, recherche, sauvegarde dans un fichier, trois styles |
 
 ## Ton IA (facultatif)

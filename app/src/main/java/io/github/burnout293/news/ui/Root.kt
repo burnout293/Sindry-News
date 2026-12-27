@@ -117,7 +117,9 @@ fun Root(activity: MainActivity, app: NewsApp) {
                             Screen.Search -> SearchPage(runner)
                             Screen.Saved -> SavedPage(runner)
                             is Screen.Read -> ReadPage(screen, runner)
-                            Screen.Settings -> Opaque { SettingsPage(activity, runner) }
+                            Screen.Settings -> Opaque { SettingsPage(activity) }
+                            is Screen.Part -> Opaque { RubricPage(screen.rubric, activity, runner) }
+                            Screen.Find -> Opaque { FindPage(activity) }
                             Screen.Sources -> Opaque { SourcesPage(runner) }
                             Screen.MyAi -> Opaque { AiPage(runner) }
                             Screen.Digest -> Opaque { DigestPage(runner) }

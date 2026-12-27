@@ -85,7 +85,7 @@ fun SourcesPage(runner: Runner) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Column(Modifier.weight(1f)) {
                                     SwitchLine(source.name, on) { runner.switch(source, it) }
-                                    if (source.name in config.blocked) Hint("Bloquée : débloque-la dans les réglages")
+                                    if (source.name in config.blocked) Hint("Bloquée : débloque-la dans Goûts et filtres")
                                     else if (on && source.id in news.silent) Hint("Ne répond pas pour le moment")
                                 }
                                 Box(Modifier.offset(x = 11.dp).size(44.dp).clip(CircleShape).clickable(role = Role.Button) { shell.show(Sheet.Move(source)) }, Alignment.Center) {
