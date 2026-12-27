@@ -75,7 +75,7 @@ class NewsApp : Application(), UpdateHost {
         Updates(
             this, scope,
             UpdateSetup(
-                "Sindry News", BuildConfig.VERSION_NAME, "burnout293/Sindry-News", { "sindry-news-$it.apk" }, R.drawable.ic_notice,
+                "Sindry News", BuildConfig.VERSION_NAME, "burnout293/Sindry-News", { "sindry-news-$it.apk" }, { it }, R.drawable.ic_notice,
                 visible = { visible }, busy = { voice.state.value != null || trip.value || offline.state.value.running },
                 page = { Notices.open(this, MainActivity.UPDATES) },
             ),

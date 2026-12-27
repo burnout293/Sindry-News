@@ -56,6 +56,8 @@ class UpdateSetup(
     val repository: String,
     /** Exact name of the file to install, for a version. */
     val fileName: (String) -> String,
+    /** The versionName the file must hold, for a version: tells apart two editions of the same app. */
+    val versionName: (String) -> String,
     /** Small white icon of the notifications. */
     val icon: Int,
     /** True while a screen of the app is shown. */
@@ -80,7 +82,7 @@ class Updates(
     private val jobs = context.getSystemService(JobScheduler::class.java)
     private val notices = context.getSystemService(NotificationManager::class.java)
     private val github = Github(setup.appName.filterNot(Char::isWhitespace), open)
-    private val checks = Checks(context.packageManager, context.packageName, setup.repository)
+    private val checks = Checks(context.packageManager, context.packageName, setup.repository, setup.versionName)
     private val file = File(context.noBackupFilesDir, "update/new.apk")
     private val lock = Mutex()
 
@@ -134,7 +136,8 @@ class Updates(
         if (mode == UpdateMode.OFF) return
         if (id == CHECK) check()
         val found = state.value.found ?: return
-        if (mode == UpdateMode.TELL) return tell(found)
+        // Without the agreement of the user, Android would ask for it, then forget the version.
+        if (mode == UpdateMode.TELL || !allowed) return tell(found)
         // A file refused once would be refused every day, and a question already asked is not asked again.
         if (notes.getString("refused", null) != found.toJson() && notes.getString("asked", null) != found.version) install(alone = true)
     }

@@ -99,26 +99,28 @@ class UpdatesTest {
         shadowOf(app.packageManager).installPackage(info(4, "aa"))
         archive()
         jobs.cancelAll()
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
     }
 
     @After
     fun close() = server.stop(0)
 
-    private fun info(code: Long, signature: String, name: String = app.packageName) = PackageInfo().apply {
+    private fun info(code: Long, signature: String, name: String = app.packageName, version: String = "0.5.0") = PackageInfo().apply {
         packageName = name
+        versionName = version
         longVersionCode = code
         signingInfo = Shadow.newInstanceOf(SigningInfo::class.java).also { shadowOf(it).setSignatures(arrayOf(Signature(signature))) }
         applicationInfo = app.applicationInfo
     }
 
     /** What Android reads in the downloaded file. */
-    private fun archive(code: Long = 5, signature: String = "aa", name: String = app.packageName) =
-        shadowOf(app.packageManager).setPackageArchiveInfo(file.path, info(code, signature, name))
+    private fun archive(code: Long = 5, signature: String = "aa", name: String = app.packageName, version: String = "0.5.0") =
+        shadowOf(app.packageManager).setPackageArchiveInfo(file.path, info(code, signature, name, version))
 
     private fun updates(version: String = "0.4.0") = Updates(
         app, scope,
         UpdateSetup(
-            "Sindry News", version, "burnout293/Sindry-News", { "sindry-news-$it.apk" }, R.drawable.ic_notice, { visible }, { busy },
+            "Sindry News", version, "burnout293/Sindry-News", { "sindry-news-$it.apk" }, { it }, R.drawable.ic_notice, { visible }, { busy },
             { PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE) },
         ),
     ) { URL("http://127.0.0.1:${server.address.port}/" + it.removePrefix("https://")).openConnection() as HttpURLConnection }
@@ -236,6 +238,10 @@ class UpdatesTest {
     fun refusesAnotherAppAndOlderCodes() {
         archive(name = "org.example.other")
         refused("le fichier contient une autre appli")
+        for (version in listOf("0.4.9", "0.5.0-autre")) {
+            archive(version = version)
+            refused("le fichier contient une autre version ou une autre édition de l’appli")
+        }
         for (code in listOf(4L, 3L)) {
             archive(code = code)
             refused("elle n’est pas plus récente que la tienne")
@@ -331,6 +337,21 @@ class UpdatesTest {
         assertTrue(sessions.isEmpty())
         updates.choose(UpdateMode.TELL)
         assertNull(jobs.getPendingJob(Updates.INSTALL))
+    }
+
+    @Test
+    fun aloneButNotAllowedItOnlyTells() {
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
+        val updates = updates()
+        updates.choose(UpdateMode.AUTO)
+        updates.day()
+        assertEquals("Sindry News 0.5.0 est disponible", notices.single().extras.getString("android.title"))
+        assertEquals("nothing downloaded", 1, asked.size)
+        assertTrue(sessions.isEmpty() && !file.exists())
+        // The user agreed: the next day, it goes on alone.
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        updates.day()
+        assertEquals(1, sessions.size)
     }
 
     @Test

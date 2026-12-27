@@ -12,12 +12,13 @@ enum class Refusal(val why: String) {
     SIZE("le fichier n’a pas la bonne taille"),
     DIGEST("le fichier est abîmé ou a été modifié"),
     OTHER_APP("le fichier contient une autre appli"),
+    OTHER_VERSION("le fichier contient une autre version ou une autre édition de l’appli"),
     NOT_NEWER("elle n’est pas plus récente que la tienne"),
     SIGNATURE("elle n’est pas signée par le même auteur"),
 }
 
 /** Everything a file must prove before Android is asked to install it. */
-internal class Checks(private val packages: PackageManager, private val here: String, repository: String) {
+internal class Checks(private val packages: PackageManager, private val here: String, repository: String, private val versionName: (String) -> String) {
     private val home = "https://github.com/$repository/releases/download/"
 
     /** What can be told before any download. */
@@ -33,6 +34,7 @@ internal class Checks(private val packages: PackageManager, private val here: St
         if (release.sha256 != null && !release.sha256.equals(sha256(file), ignoreCase = true)) return Refusal.DIGEST
         val new = packages.getPackageArchiveInfo(file.path, FLAGS)
         if (new == null || new.packageName != here) return Refusal.OTHER_APP
+        if (new.versionName != versionName(release.version)) return Refusal.OTHER_VERSION
         val mine = packages.getPackageInfo(here, FLAGS)
         if (code(new) <= code(mine)) return Refusal.NOT_NEWER
         val signers = signers(mine)
