@@ -46,6 +46,14 @@ import org.robolectric.annotation.Config as Setup
 class Signed : ShadowApplicationPackageManager() {
     @Implementation
     override fun checkSignatures(one: Int, other: Int) = if (one == other) PackageManager.SIGNATURE_MATCH else PackageManager.SIGNATURE_NO_MATCH
+
+    @Implementation
+    override fun checkSignatures(one: String, other: String) = if (foreign) PackageManager.SIGNATURE_NO_MATCH else PackageManager.SIGNATURE_MATCH
+
+    companion object {
+        /** The app that bears the name of Core is signed by someone else. */
+        var foreign = false
+    }
 }
 
 /** Sindry Core, as the contract describes it. */
@@ -101,7 +109,10 @@ class CoreTest {
     }
 
     @After
-    fun close() = ShadowBinder.reset()
+    fun close() {
+        ShadowBinder.reset()
+        Signed.foreign = false
+    }
 
     /** As Core asks it. */
     private fun ask(method: String, file: File? = null, mode: Int = ParcelFileDescriptor.MODE_READ_ONLY): Bundle {
@@ -150,11 +161,11 @@ class CoreTest {
         app.visible = false
         assertTrue(ask("may_install").ok())
         app.trip.value = true
-        assertEquals("Des actus sont en cours de téléchargement.", ask("may_install").getString("message"))
+        assertEquals("des actus sont en cours de téléchargement", ask("may_install").getString("message"))
         assertFalse(ask("may_install").ok())
         app.trip.value = false
         app.visible = true
-        assertEquals("Sindry News est ouverte.", ask("may_install").getString("message"))
+        assertEquals("l’appli est ouverte", ask("may_install").getString("message"))
         app.visible = false
         assertTrue(ask("may_install").ok())
     }
@@ -209,6 +220,24 @@ class CoreTest {
         repeat(20) { ShadowLooper.idleMainLooper(); Thread.sleep(5) }
         assertFalse(app.updates.state.value.relayed)
         assertNull(app.shared.value)
+    }
+
+    @Test
+    fun anotherAppUnderTheNameOfCoreIsIgnored() {
+        PretendCore.install(app, relays = true, style = "WALLPAPER", color = 5)
+        app.updates.askRelay()
+        app.askLook()
+        wait { app.updates.state.value.relayed && app.shared.value != null }
+        // The true one is replaced by one signed otherwise, which answers the same.
+        Signed.foreign = true
+        assertFalse("the last answer no longer counts", Hub.relayed(app))
+        assertNull(Hub.looked(app))
+        app.updates.askRelay()
+        app.askLook()
+        wait { !app.updates.state.value.relayed && app.shared.value == null }
+        assertFalse(Hub.relays(app))
+        assertNull(Hub.look(app))
+        assertTrue("forgotten", app.getSharedPreferences("sindry_core", 0).all.isEmpty())
     }
 
     @Test

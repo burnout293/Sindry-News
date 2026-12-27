@@ -604,6 +604,7 @@ class ScreensTest {
     }
 
     @Test
+    @Setup(shadows = [Signed::class])
     fun underSindryCore() {
         PretendCore.install(app, relays = true, style = "INK")
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(Hub.CORE, "Main"))

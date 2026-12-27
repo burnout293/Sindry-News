@@ -86,10 +86,10 @@ class NewsApp : Application(), UpdateHost {
         )
     }
 
-    /** What closing the app now would cut, in a sentence; null when nothing. */
+    /** What closing the app now would cut, to follow "Pas maintenant : "; null when nothing. */
     fun doing(): String? = when {
-        voice.state.value != null -> "Un article est en cours d’écoute."
-        trip.value || offline.state.value.running -> "Des actus sont en cours de téléchargement."
+        voice.state.value != null -> "un article est en cours d’écoute"
+        trip.value || offline.state.value.running -> "des actus sont en cours de téléchargement"
         else -> null
     }
 

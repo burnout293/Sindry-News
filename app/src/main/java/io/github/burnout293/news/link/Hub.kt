@@ -61,9 +61,10 @@ object Hub {
         runCatching { context.contentResolver.registerContentObserver(style, false, observer) }
     }
 
-    /** Neither removed nor turned off. */
+    /** Neither removed nor turned off, and signed like this app: another one could take its name. */
     private fun there(context: Context) = try {
-        context.packageManager.getApplicationInfo(CORE, 0).enabled
+        val packages = context.packageManager
+        packages.getApplicationInfo(CORE, 0).enabled && packages.checkSignatures(context.packageName, CORE) == PackageManager.SIGNATURE_MATCH
     } catch (_: PackageManager.NameNotFoundException) {
         false
     }

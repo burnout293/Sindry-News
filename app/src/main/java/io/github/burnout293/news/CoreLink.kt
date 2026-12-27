@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class CoreLink : AppLink() {
     private val app get() = context!!.applicationContext as NewsApp
 
-    override fun busy() = if (app.visible) "Sindry News est ouverte." else app.doing()
+    override fun busy() = if (app.visible) "l’appli est ouverte" else app.doing()
 
     override fun lines(): List<String> {
         val config = app.store.config.value
