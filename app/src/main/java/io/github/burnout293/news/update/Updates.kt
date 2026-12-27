@@ -45,6 +45,8 @@ data class UpdateState(
     val percent: Int = 0,
     /** What came out of the last request, in a sentence for the user. */
     val message: String? = null,
+    /** Another app takes care of the updates of this one, which then does nothing. */
+    val relayed: Boolean = false,
 )
 
 /** What changes from one app to the next. Nothing else in this folder knows which app it is in. */
@@ -66,6 +68,10 @@ class UpdateSetup(
     val busy: () -> Boolean,
     /** Opens the settings of the updates. */
     val page: () -> PendingIntent,
+    /** Whether another app takes care of the updates. Can wait for its answer: never called on the main thread. */
+    val relays: () -> Boolean = { false },
+    /** Its last answer, at once. */
+    val relayed: () -> Boolean = { false },
 )
 
 /** The application of [UpdateWork] and [UpdateReceiver]. */
@@ -90,6 +96,7 @@ class Updates(
         UpdateState(
             UpdateMode.entries.find { it.name == notes.getString("mode", null) } ?: UpdateMode.TELL, notes.getBoolean("mobile", false),
             notes.getString("found", null)?.let(Release::fromJson)?.takeIf { Release.newer(it.version, setup.version) },
+            relayed = setup.relayed(),
         ),
     )
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -102,6 +109,23 @@ class Updates(
         // The version that was waiting is the one running now.
         if (state.value.found == null) forget()
         plan()
+        askRelay()
+    }
+
+    /** To call each time the app comes back too: who takes care of the updates can change at any time. */
+    fun askRelay() {
+        scope.launch { relayed() }
+    }
+
+    /** The daily job stays planned: it only asks this, and takes over again by itself the day the other app leaves. */
+    private suspend fun relayed(): Boolean {
+        val on = withContext(Dispatchers.IO) { setup.relays() }
+        if (on) {
+            notices.cancel(NOTICE)
+            jobs.cancel(INSTALL)
+        }
+        _state.update { it.copy(relayed = on) }
+        return on
     }
 
     fun choose(mode: UpdateMode) {
@@ -134,7 +158,8 @@ class Updates(
     internal suspend fun work(id: Int) {
         val mode = state.value.mode
         if (mode == UpdateMode.OFF) return
-        if (id == CHECK) check()
+        if (id == CHECK) check() else relayed()
+        if (state.value.relayed) return
         val found = state.value.found ?: return
         // Without the agreement of the user, Android would ask for it, then forget the version.
         if (mode == UpdateMode.TELL || !allowed) return tell(found)
@@ -153,6 +178,7 @@ class Updates(
 
     private suspend fun check() = lock.withLock {
         _state.update { it.copy(step = UpdateStep.CHECKING, message = null) }
+        if (relayed()) return@withLock _state.update { it.copy(step = UpdateStep.NONE) }
         var found = state.value.found
         val message = try {
             val latest = withContext(Dispatchers.IO) { Release.read(github.latest(setup.repository), setup.fileName) }
@@ -180,7 +206,9 @@ class Updates(
 
     private suspend fun install(alone: Boolean) = lock.withLock {
         val release = state.value.found ?: return@withLock
+        _state.update { it.copy(step = UpdateStep.LOADING, percent = 0, message = null) }
         try {
+            if (relayed()) return@withLock
             val refusal = checks.announced(release) ?: run {
                 if (file.length() != release.size) load(release)
                 withContext(Dispatchers.IO) { checks.file(file, release) }
@@ -193,6 +221,8 @@ class Updates(
                     return@withLock
                 }
             }
+            // The download can take a while.
+            if (relayed()) return@withLock
             _state.update { it.copy(step = UpdateStep.INSTALLING, message = null) }
             withContext(Dispatchers.IO) { hand(release) }
         } catch (e: Github.TooLong) {
@@ -211,7 +241,6 @@ class Updates(
     }
 
     private suspend fun load(release: Release) {
-        _state.update { it.copy(step = UpdateStep.LOADING, percent = 0, message = null) }
         withContext(Dispatchers.IO) {
             file.parentFile?.mkdirs()
             var whole = false

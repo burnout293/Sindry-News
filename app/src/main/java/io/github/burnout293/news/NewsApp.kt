@@ -13,6 +13,7 @@ import io.github.burnout293.news.ai.Vault
 import io.github.burnout293.news.data.Config
 import io.github.burnout293.news.data.Kept
 import io.github.burnout293.news.data.Order
+import io.github.burnout293.news.data.SharedLook
 import io.github.burnout293.news.data.Store
 import io.github.burnout293.news.feed.Alerts
 import io.github.burnout293.news.feed.Entry
@@ -22,6 +23,8 @@ import io.github.burnout293.news.feed.Pictures
 import io.github.burnout293.news.feed.Scope
 import io.github.burnout293.news.feed.Selection
 import io.github.burnout293.news.feed.Watch
+import io.github.burnout293.news.link.Crashes
+import io.github.burnout293.news.link.Hub
 import io.github.burnout293.news.system.Notices
 import io.github.burnout293.news.system.Planner
 import io.github.burnout293.news.system.Voice
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -76,10 +80,37 @@ class NewsApp : Application(), UpdateHost {
             this, scope,
             UpdateSetup(
                 "Sindry News", BuildConfig.VERSION_NAME, "burnout293/Sindry-News", { "sindry-news-$it.apk" }, { it }, R.drawable.ic_notice,
-                visible = { visible }, busy = { voice.state.value != null || trip.value || offline.state.value.running },
-                page = { Notices.open(this, MainActivity.UPDATES) },
+                visible = { visible }, busy = { doing() != null },
+                page = { Notices.open(this, MainActivity.UPDATES) }, relays = { Hub.relays(this) }, relayed = { Hub.relayed(this) },
             ),
         )
+    }
+
+    /** What closing the app now would cut, in a sentence; null when nothing. */
+    fun doing(): String? = when {
+        voice.state.value != null -> "Un article est en cours d’écoute."
+        trip.value || offline.state.value.running -> "Des actus sont en cours de téléchargement."
+        else -> null
+    }
+
+    private val _shared by lazy { MutableStateFlow(SharedLook.of(Hub.looked(this))) }
+
+    /** The look Sindry Core gives to all the apps; null when this one keeps its own. */
+    val shared: StateFlow<SharedLook?> get() = _shared
+
+    fun askLook() {
+        scope.launch { _shared.value = SharedLook.of(withContext(Dispatchers.IO) { Hub.look(this@NewsApp) }) }
+    }
+
+    /** Grows each time a backup takes the place of the settings. */
+    val restored = MutableStateFlow(0)
+
+    /** False when [text] is not a backup of this app; nothing changes then. */
+    fun restore(text: String): Boolean {
+        if (!store.restore(text)) return false
+        restored.update { it + 1 }
+        scope.launch { news.refresh(force = true) }
+        return true
     }
 
     /** True from the touch on the tile until the articles are on the phone. */
@@ -89,10 +120,13 @@ class NewsApp : Application(), UpdateHost {
     val online: StateFlow<Boolean> = _online.asStateFlow()
 
     override fun onCreate() {
+        Crashes.watch(this, BuildConfig.VERSION_NAME)
         super.onCreate()
         watchConnection()
         Planner.plan(this, store.config.value)
         updates.start()
+        askLook()
+        Hub.watch(this, ::askLook)
         scope.launch { store.config.drop(1).collect { Planner.plan(this@NewsApp, it) } }
         scope.launch { store.config.drop(1).map { it.alerts.isEmpty() }.distinctUntilChanged().collect { none -> if (none) watched.edit { Watch() } else lookAt() } }
         scope.launch { store.config.drop(1).map { it.copy(ai = null) }.distinctUntilChanged().collect { tellLauncher() } }
@@ -145,6 +179,7 @@ class NewsApp : Application(), UpdateHost {
     }
 
     /** The app is on screen. */
+    @Volatile
     var visible = false
 
     /** Tells the user about the new articles they want to hear of, unless they are looking at them. */

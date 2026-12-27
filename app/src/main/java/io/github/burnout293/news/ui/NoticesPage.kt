@@ -34,11 +34,6 @@ import io.github.burnout293.news.feed.Catalog
 import io.github.burnout293.news.system.Channel
 import io.github.burnout293.news.system.Notices
 
-/** The kinds the user switched on. */
-fun noticesOn(config: Config): List<Channel> = listOfNotNull(
-    Channel.MORNING.takeIf { config.brief }, *Alert.entries.filter { it in config.alerts }.map(Channel::of).toTypedArray(), Channel.DOWNLOAD.takeIf { config.downloadNotice },
-)
-
 /** Which notifications may come, and when. */
 @Composable
 fun NoticesPage(activity: MainActivity, runner: Runner) {
@@ -76,7 +71,7 @@ fun NoticesPage(activity: MainActivity, runner: Runner) {
     fun alert(kind: Alert): (Boolean) -> (Config) -> Config = { on -> { it.copy(alerts = if (on) it.alerts + kind else it.alerts - kind) } }
 
     SettingsFrame("Notifications") {
-        val warn = !canNotify && noticesOn(config).isNotEmpty()
+        val warn = !canNotify && Channel.on(config).isNotEmpty()
         if (warn) Section("Android les bloque toutes", "Tant que Sindry News n’a pas l’autorisation, tu ne recevras rien.", first = true) {
             PillButton("Autoriser les notifications", main = true) {
                 runner.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, here), "Réglage introuvable sur ce téléphone")

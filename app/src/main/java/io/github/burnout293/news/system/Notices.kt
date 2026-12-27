@@ -15,6 +15,7 @@ import io.github.burnout293.news.MainActivity
 import io.github.burnout293.news.R
 import io.github.burnout293.news.ai.Summary
 import io.github.burnout293.news.data.Alert
+import io.github.burnout293.news.data.Config
 import io.github.burnout293.news.feed.Article
 import io.github.burnout293.news.feed.OfflineState
 import io.github.burnout293.news.feed.Told
@@ -25,6 +26,11 @@ enum class Channel(val id: String, val label: String, val quiet: Boolean = false
     DOWNLOAD("download", "Téléchargement", quiet = true), VOICE("voice", "Écoute d’un article", quiet = true);
 
     companion object {
+        /** The kinds the user switched on. */
+        fun on(config: Config): List<Channel> = listOfNotNull(
+            MORNING.takeIf { config.brief }, *Alert.entries.filter { it in config.alerts }.map(::of).toTypedArray(), DOWNLOAD.takeIf { config.downloadNotice },
+        )
+
         fun of(alert: Alert) = when (alert) { Alert.BIG -> BIG; Alert.SUBJECT -> SUBJECT; Alert.MEDIA -> MEDIA }
     }
 }

@@ -1,5 +1,6 @@
 package io.github.burnout293.news.data
 
+import io.github.burnout293.news.link.Hub
 import java.time.LocalDateTime
 import kotlinx.serialization.Serializable
 
@@ -20,6 +21,14 @@ enum class Opening(val label: String) { INSIDE("Dans Sindry News"), SUMMARY("Ré
 
 @Serializable
 enum class LookStyle(val label: String) { GLASS("Verre flouté"), INK("Encre"), WALLPAPER("Couleurs du fond") }
+
+/** The look Sindry Core gives to all its apps. [color]: in the place of the colour of the wallpaper. */
+data class SharedLook(val style: LookStyle, val color: Int?) {
+    companion object {
+        /** Null when there is none, or when it is one this version does not know. */
+        fun of(common: Hub.Common?) = common?.let { it to LookStyle.entries.find { style -> style.name == it.style } }?.let { (from, style) -> style?.let { SharedLook(it, from.color) } }
+    }
+}
 
 @Serializable
 enum class BriefKind(val label: String) { TITLES("5 titres"), AI("Résumé de l’IA") }
@@ -125,6 +134,12 @@ data class Config(
 
     /** What goes in a backup: an AI is useless without its key, which never leaves the phone. */
     fun portable() = copy(ai = null, app = APP)
+
+    /** False for hours or numbers no page of the settings can give: some of them would stop the app at each start. */
+    fun sound(): Boolean {
+        val day = 0 until 24 * 60
+        return listOf(briefAt, quietFrom, quietTo).all { it in day } && calm.all { it.from in day && it.to in day && it.days.all { d -> d in 1..7 } } && offlineCount in 1..1000 && alertMost >= 0
+    }
 
     companion object {
         const val APP = "sindry-news"

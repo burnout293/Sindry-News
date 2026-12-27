@@ -43,7 +43,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,7 +64,9 @@ import io.github.burnout293.news.R
 import io.github.burnout293.news.data.Config
 import io.github.burnout293.news.data.LookStyle
 import io.github.burnout293.news.data.ReadStyle
+import io.github.burnout293.news.feed.Scope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 
 /** The few ready-made controls use the typeface of the app too. */
 private val LETTERS = Typography().run {
@@ -76,19 +77,25 @@ private val LETTERS = Typography().run {
 @Composable
 fun Root(activity: MainActivity, app: NewsApp) {
     val config by app.store.config.collectAsState()
-    val accent by app.wallpaper.accent.collectAsState()
+    val wallpaper by app.wallpaper.accent.collectAsState()
+    val shared by app.shared.collectAsState()
+    val style = shared?.style ?: config.style
+    val accent = shared?.color ?: wallpaper
     val canBlur by activity.canBlur.collectAsState()
-    val scope = rememberCoroutineScope()
-    val shell = remember { Shell(scope).also { activity.shell = it } }
+    val shell = activity.shell
     val runner = remember { Runner(activity, app, shell) }
-    val look = remember(config.style, accent, canBlur) { Look.of(config.style, accent, canBlur) }
+    val look = remember(style, accent, canBlur) { Look.of(style, accent, canBlur) }
 
-    LaunchedEffect(config.style, canBlur) { activity.blur(config.style == LookStyle.GLASS && canBlur) }
+    LaunchedEffect(style, canBlur) { activity.blur(style == LookStyle.GLASS && canBlur) }
     val wanted by activity.wanted.collectAsState()
     LaunchedEffect(wanted) {
         val page = wanted ?: return@LaunchedEffect
         activity.wanted.value = null
         runner.visit(page)
+    }
+    LaunchedEffect(Unit) {
+        // The chip in use may be gone.
+        app.restored.drop(1).collect { shell.part = Scope.All }
     }
     LaunchedEffect(Unit) {
         while (true) {
@@ -101,7 +108,7 @@ fun Root(activity: MainActivity, app: NewsApp) {
 
     CompositionLocalProvider(LocalApp provides app, LocalConfig provides config, LocalLook provides look, LocalShell provides shell) {
         MaterialTheme(darkColorScheme(primary = look.accent, onPrimary = look.onAccent, surface = look.sheet, surfaceContainerHighest = look.card, primaryContainer = look.accent, onPrimaryContainer = look.onAccent), typography = LETTERS) {
-            BoxWithConstraints(Modifier.fillMaxSize().background(if (config.style == LookStyle.GLASS) look.veil else look.page)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(if (style == LookStyle.GLASS) look.veil else look.page)) {
                 val height = maxHeight
                 val kept = rememberSaveableStateHolder()
                 AnimatedContent(

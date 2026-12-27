@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -45,6 +46,8 @@ import io.github.burnout293.news.data.TextSize
 import io.github.burnout293.news.data.Theme
 import io.github.burnout293.news.data.showing
 import io.github.burnout293.news.feed.Tags
+import io.github.burnout293.news.link.Hub
+import io.github.burnout293.news.system.Channel
 import io.github.burnout293.news.system.Notices
 
 /** Where the tile and its notifications lead. */
@@ -160,7 +163,7 @@ private fun NoticeSettings(activity: MainActivity, runner: Runner) {
     val returns by activity.returns.collectAsState()
     val canNotify = remember(returns) { Notices.allowed(activity) }
     Section("Notifications", "Choisis ce qui a le droit de te déranger, et quand.", first = true) {
-        val on = noticesOn(config)
+        val on = Channel.on(config)
         Text(if (on.isEmpty()) "Aucune n’est active." else "Actives : " + on.joinToString(", ") { it.label.replaceFirstChar(Char::lowercase) } + ".", Modifier.padding(bottom = 10.dp), style = Type.body)
         if (on.isNotEmpty() && !canNotify) Text("Android les bloque : tu ne recevras rien.", Modifier.padding(bottom = 10.dp), style = Type.body)
         PillButton("Régler mes notifications", glyph = R.drawable.g_settings) { shell.go(Screen.Notices) }
@@ -212,7 +215,12 @@ private fun LookSettings(activity: MainActivity, runner: Runner) {
     val look = LocalLook.current
     val accent by LocalApp.current.wallpaper.accent.collectAsState()
     val canBlur by activity.canBlur.collectAsState()
-    Section(Rubric.LOOK.label, first = true) {
+    val shared by LocalApp.current.shared.collectAsState()
+    if (shared != null) Section(Rubric.LOOK.label, first = true) {
+        Text("Sindry Core choisit l’apparence de tes applis : ${shared?.style?.label}.", Modifier.padding(bottom = 10.dp), style = Type.body)
+        PillButton("Ouvrir Sindry Core", onClick = runner::openCore)
+        Hint("Ton choix pour Sindry News, ${config.style.label}, est gardé. Il reviendra si tu arrêtes l’apparence commune.", Modifier.padding(top = 10.dp))
+    } else Section(Rubric.LOOK.label, first = true) {
         Row(Modifier.padding(top = 4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             LookStyle.entries.forEach { style ->
                 val on = style == config.style
@@ -286,6 +294,8 @@ private fun BackupSettings(runner: Runner) {
 
 @Composable
 private fun AboutSettings(runner: Runner) {
+    val packages = LocalContext.current.packageManager
+    val core = remember { packages.getLaunchIntentForPackage(Hub.CORE) != null }
     fun open(page: String) = runner.browse(HOME + page)
     Section(Rubric.ABOUT.label, first = true) {
         Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -304,7 +314,7 @@ private fun AboutSettings(runner: Runner) {
                 "Tes choix restent sur ton téléphone",
                 "Seul Sindry Launcher peut lire ton fil",
                 "Si tu ajoutes ton IA, les articles à résumer sont envoyés à son fournisseur",
-            ),
+            ) + if (core) listOf("Sindry Core peut lire et remettre tes réglages, sans ta clé d’IA") else emptyList(),
         )
     }
     Section("Composants et licences", "Ce qui fait marcher l’appli. Les articles appartiennent à leurs médias.") {

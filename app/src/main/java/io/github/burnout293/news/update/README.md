@@ -9,5 +9,7 @@ Ce dossier ne connaît pas l'appli où il se trouve. Pour le reprendre ailleurs 
    `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, le service `UpdateWork`, le récepteur `UpdateReceiver`.
 4. Les réglages affichent `updates.state` et appellent `choose`, `useMobile`, `checkNow` et `installNow`.
    Avant `installNow`, et quand *Automatique* est choisi, vérifier `updates.allowed`.
+5. Si une autre appli peut s'occuper des mises à jour : `relays` et `relayed` dans `UpdateSetup`, et `updates.askRelay()` à chaque
+   retour à l'écran. Tant que `state.relayed` est vrai, rien n'est cherché, annoncé ni installé.
 
 Il lui faut AndroidX Core et les coroutines de Kotlin, rien d'autre.

@@ -18,6 +18,7 @@ d'actualités de Sindry Launcher. Usage personnel, sans compte ni publicité.
 | **Tuile rapide** | *Télécharger les actus*, dans le volet d'Android, pour lire sans réseau |
 | **Mises à jour** | depuis les versions publiées ici : automatique, prévenir ou ne rien faire ; données mobiles au choix |
 | **Réglages** | dix pages courtes, avec aperçus, et une recherche qui trouve chaque réglage |
+| **Avec Sindry Core** | s'il est installé, il peut s'occuper des mises à jour, de la sauvegarde et de l'apparence de tes applis |
 | **Et aussi** | articles enregistrés, recherche, sauvegarde dans un fichier, trois styles |
 
 ## Ton IA (facultatif)
@@ -85,6 +86,7 @@ majeure précédente. Une version déjà publiée n'est jamais remplacée.
 | `tiles/` | la tuile rapide ; ne jamais renommer sa classe, elle disparaîtrait du volet |
 | `update/` | nouvelles versions depuis GitHub, sans lien avec le reste ([reprise dans une autre appli](app/src/main/java/io/github/burnout293/news/update/README.md)) |
 | `ui/` | pages, panneaux, style commun avec le launcher |
+| `CoreLink.kt`, `link/` | le lien avec Sindry Core, facultatif ([contrat](https://github.com/burnout293/Sindry-Core/blob/main/docs/CONTRAT.md)) |
 | `FeedProvider.kt` | le lien avec le launcher ([contrat](docs/LAUNCHER.md)) |
 
 Composants : AndroidX et Kotlin (Apache 2.0), [jsoup](licences/jsoup-MIT.txt) (MIT), icônes

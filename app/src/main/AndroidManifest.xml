@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Reads the news. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -22,6 +23,7 @@
         android:protectionLevel="signature" />
 
     <queries>
+        <package android:name="io.github.burnout293.core" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
@@ -62,6 +64,13 @@
             android:authorities="${applicationId}.feed"
             android:exported="true"
             android:readPermission="${applicationId}.READ" />
+
+        <!-- What Sindry Core asks: see link/README.md. Open to all, but only the apps signed with the same key get an answer. -->
+        <provider
+            android:name=".CoreLink"
+            android:authorities="${applicationId}.core"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
 
         <service
             android:name=".system.Work"

@@ -5,4 +5,5 @@
     <exclude domain="file" path="summary.json" />
     <exclude domain="file" path="alerts.json" />
     <exclude domain="sharedpref" path="tiles.xml" />
+    <exclude domain="sharedpref" path="sindry_core.xml" />
 </full-backup-content>

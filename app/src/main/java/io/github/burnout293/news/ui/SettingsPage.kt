@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import io.github.burnout293.news.BuildConfig
 import io.github.burnout293.news.MainActivity
 import io.github.burnout293.news.R
+import io.github.burnout293.news.system.Channel
 import io.github.burnout293.news.system.Notices
 import kotlinx.coroutines.delay
 
@@ -72,7 +73,7 @@ private fun state(rubric: Rubric, activity: MainActivity): String {
         Rubric.NOTICES -> {
             val returns by activity.returns.collectAsState()
             val allowed = remember(returns) { Notices.allowed(activity) }
-            val on = noticesOn(config)
+            val on = Channel.on(config)
             when {
                 on.isEmpty() -> "Aucune notification"
                 !allowed -> "Bloquées par Android"
@@ -81,14 +82,18 @@ private fun state(rubric: Rubric, activity: MainActivity): String {
             } + if (config.calm.isEmpty()) "" else ", " + many(config.calm.size, "horaire calme", "horaires calmes")
         }
         Rubric.AI -> config.ai?.let { "${it.label}, ${it.model}" } ?: "Aucune pour le moment"
-        Rubric.LOOK -> config.style.label + ", texte " + low(config.textSize.label)
+        Rubric.LOOK -> {
+            val shared by app.shared.collectAsState()
+            (if (shared != null) "Choisie dans Sindry Core" else config.style.label) + ", texte " + low(config.textSize.label)
+        }
         Rubric.TILE -> {
             val added by app.tiles.added.collectAsState()
             if (added) "Dans ton volet" else "Pas encore dans ton volet"
         }
         Rubric.UPDATES -> {
             val now by app.updates.state.collectAsState()
-            now.found?.let { "La version ${it.version} est disponible" } ?: "${now.mode.label}, version ${BuildConfig.VERSION_NAME}"
+            if (now.relayed) "Par Sindry Core, version ${BuildConfig.VERSION_NAME}"
+            else now.found?.let { "La version ${it.version} est disponible" } ?: "${now.mode.label}, version ${BuildConfig.VERSION_NAME}"
         }
         Rubric.BACKUP -> "Exporter ou restaurer"
         Rubric.ABOUT -> "Sindry News ${BuildConfig.VERSION_NAME}"

@@ -1,5 +1,8 @@
 package io.github.burnout293.news
 
+import io.github.burnout293.news.link.Hub
+import android.content.IntentFilter
+import android.content.ComponentName
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -288,7 +291,7 @@ class ScreensTest {
     }
 
     private fun open(rubric: Rubric, section: String? = null, inside: Screen? = null) {
-        scenario!!.onActivity { it.shell!!.settings(rubric, section, inside) }
+        scenario!!.onActivity { it.shell.settings(rubric, section, inside) }
         screen.waitForIdle()
     }
 
@@ -350,7 +353,7 @@ class ScreensTest {
         wait("Notifications et calme")
         // What is already open is not opened twice.
         open(Rubric.READING)
-        scenario!!.onActivity { assertEquals(listOf(Screen.Feed, Screen.Settings, Screen.Part(Rubric.READING)), it.shell!!.screens.toList()) }
+        scenario!!.onActivity { assertEquals(listOf(Screen.Feed, Screen.Settings, Screen.Part(Rubric.READING)), it.shell.screens.toList()) }
     }
 
     @Test
@@ -587,6 +590,45 @@ class ScreensTest {
         assertEquals("android.settings.MANAGE_UNKNOWN_APP_SOURCES", shadowOf(app).nextStartedActivity.action)
         screen.onNodeWithText("Ne rien faire").performScrollTo().performClick()
         assertEquals(UpdateMode.OFF, app.updates.state.value.mode)
+    }
+
+    @Test
+    fun thePageStaysWhenAndroidBuildsTheScreenAgain() {
+        start(full)
+        open(Rubric.BACKUP)
+        wait("Dans le fichier")
+        scenario!!.recreate()
+        wait("Dans le fichier")
+        screen.onNodeWithContentDescription("Retour").performClick()
+        wait("Chercher un réglage")
+    }
+
+    @Test
+    fun underSindryCore() {
+        PretendCore.install(app, relays = true, style = "INK")
+        shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(Hub.CORE, "Main"))
+        shadowOf(app.packageManager).addIntentFilterForActivity(ComponentName(Hub.CORE, "Main"), IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        start(full)
+        screen.waitUntil(5_000) { app.updates.state.value.relayed && app.shared.value != null }
+        screen.onNodeWithContentDescription("Réglages").performClick()
+        wait("Par Sindry Core")
+        shot("47-core-reglages")
+        open(Rubric.UPDATES)
+        wait("Sindry Core s’occupe des mises à jour.")
+        shot("48-core-mises-a-jour")
+        listOf("Automatique", "Vérifier maintenant").forEach { assertTrue(it, screen.onAllNodesWithText(it).fetchSemanticsNodes().isEmpty()) }
+        tap("Ouvrir Sindry Core")
+        assertEquals(Hub.CORE, shadowOf(app).nextStartedActivity.component?.packageName ?: Hub.CORE)
+        open(Rubric.LOOK)
+        wait("Sindry Core choisit l’apparence")
+        shot("49-core-apparence")
+        assertTrue(screen.onAllNodesWithText("Couleurs du fond").fetchSemanticsNodes().isEmpty())
+        assertEquals("its own choice is kept", full.style, app.store.config.value.style)
+        PretendCore.style = null
+        app.askLook()
+        wait("Couleurs du fond")
+        open(Rubric.ABOUT)
+        wait("Sindry Core peut lire et remettre tes réglages")
     }
 
     @Test

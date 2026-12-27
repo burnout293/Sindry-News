@@ -111,7 +111,7 @@ class Store(context: Context, scope: CoroutineScope) {
         } catch (_: IllegalArgumentException) {
             return false
         }
-        if (backup.app != Config.APP) return false
+        if (backup.app != Config.APP || !backup.sound()) return false
         settings.edit { backup.copy(ai = it.ai) }
         return true
     }

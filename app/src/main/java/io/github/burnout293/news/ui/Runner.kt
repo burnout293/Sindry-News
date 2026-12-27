@@ -21,6 +21,7 @@ import io.github.burnout293.news.feed.Discovery
 import io.github.burnout293.news.feed.Page
 import io.github.burnout293.news.feed.Scope
 import io.github.burnout293.news.feed.Source
+import io.github.burnout293.news.link.Hub
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,6 +83,11 @@ class Runner(private val activity: MainActivity, private val app: NewsApp, priva
         } catch (_: ActivityNotFoundException) {
             shell.say(otherwise)
         }
+    }
+
+    fun openCore() {
+        val page = activity.packageManager.getLaunchIntentForPackage(Hub.CORE) ?: return shell.say("Sindry Core ne s’ouvre pas")
+        launch(page, "Sindry Core ne s’ouvre pas")
     }
 
     fun listen(article: Article, page: Page) {
@@ -255,10 +261,8 @@ class Runner(private val activity: MainActivity, private val app: NewsApp, priva
                     null
                 }
             }
-            if (text == null || !store.restore(text)) return@launch shell.say("Ce fichier n’est pas une sauvegarde de Sindry News")
-            shell.part = Scope.All
+            if (text == null || !app.restore(text)) return@launch shell.say("Ce fichier n’est pas une sauvegarde de Sindry News")
             shell.say("Réglages restaurés")
-            app.news.refresh(force = true)
         }
     }
 }

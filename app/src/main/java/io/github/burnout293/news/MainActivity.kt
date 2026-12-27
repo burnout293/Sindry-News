@@ -11,7 +11,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
+import io.github.burnout293.news.ui.Place
 import io.github.burnout293.news.ui.Root
 import io.github.burnout293.news.ui.Shell
 import java.util.function.Consumer
@@ -21,8 +23,8 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val app get() = application as NewsApp
 
-    /** Set once the interface exists. */
-    var shell: Shell? = null
+    private val place by viewModels<Place>()
+    val shell: Shell get() = place.shell
 
     /** Whether the phone can blur the wallpaper right now: Android turns it off to save energy. */
     val canBlur = MutableStateFlow(false)
@@ -56,6 +58,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         returns.value++
         app.visible = true
+        app.updates.askRelay()
+        app.askLook()
         app.scope.launch {
             val answered = app.news.refresh()
             val metered = getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered

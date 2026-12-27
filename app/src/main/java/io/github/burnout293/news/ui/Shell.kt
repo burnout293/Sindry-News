@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import io.github.burnout293.news.data.Theme
 import io.github.burnout293.news.feed.Article
 import io.github.burnout293.news.feed.Entry
@@ -58,6 +60,11 @@ sealed interface Sheet {
         var from by mutableStateOf(9 * 60)
         var to by mutableStateOf(18 * 60)
     }
+}
+
+/** Android builds the screen again when it changes the colours of the system, after a new wallpaper for instance: the open page must stay. */
+class Place : ViewModel() {
+    val shell = Shell(viewModelScope)
 }
 
 /** Where one is in the app, and what it says. */

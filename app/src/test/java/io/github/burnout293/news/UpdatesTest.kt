@@ -69,6 +69,7 @@ class UpdatesTest {
 
     // What the app is doing.
     private var visible = false
+    private var relay = false
     private var busy = false
 
     /** The permissions of the app itself, read before a pretend one takes its place. */
@@ -127,7 +128,7 @@ class UpdatesTest {
         app, scope,
         UpdateSetup(
             "Sindry News", version, "burnout293/Sindry-News", { "sindry-news-$it.apk" }, { it }, R.drawable.ic_notice, { visible }, { busy },
-            { PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE) },
+            { PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE) }, { relay }, { relay },
         ),
     ) { URL("http://127.0.0.1:${server.address.port}/" + it.removePrefix("https://")).openConnection() as HttpURLConnection }
 
@@ -386,6 +387,41 @@ class UpdatesTest {
         updates.choose(UpdateMode.TELL)
         assertEquals(JobInfo.NETWORK_TYPE_ANY, network())
         assertEquals("once a day", 24 * 3_600_000L, jobs.getPendingJob(Updates.CHECK)!!.intervalMillis)
+    }
+
+    @Test
+    fun underAnotherAppNothingIsDone() {
+        relay = true
+        val updates = updates()
+        updates.choose(UpdateMode.AUTO)
+        updates.start()
+        updates.day().look().install()
+        assertTrue("nothing is asked", asked.isEmpty())
+        assertTrue(notices.isEmpty() && sessions.isEmpty())
+        assertTrue(updates.state.value.relayed)
+        assertEquals("the choice is kept", UpdateMode.AUTO, updates.state.value.mode)
+        assertNotNull("it will ask again tomorrow", jobs.getPendingJob(Updates.CHECK))
+        // The other app is gone: the next day goes on alone.
+        relay = false
+        updates.day()
+        assertFalse(updates.state.value.relayed)
+        assertEquals("0.5.0", updates.state.value.found?.version)
+        assertEquals(1, sessions.size)
+    }
+
+    @Test
+    fun anotherAppTakesOverWhatWasTold() {
+        val updates = updates().day()
+        assertEquals(1, notices.size)
+        relay = true
+        updates.askRelay()
+        wait { updates.state.value.relayed }
+        assertTrue("no longer announced here", notices.isEmpty())
+        val before = asked.size
+        updates.installNow()
+        repeat(20) { ShadowLooper.idleMainLooper(); Thread.sleep(5) }
+        assertEquals(before, asked.size)
+        assertTrue(sessions.isEmpty())
     }
 
     @Test

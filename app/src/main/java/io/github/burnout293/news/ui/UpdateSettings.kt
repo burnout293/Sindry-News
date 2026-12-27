@@ -48,7 +48,11 @@ fun UpdateSettings(activity: MainActivity, runner: Runner) {
         }
     }
 
-    Section(Rubric.UPDATES.label, "Les nouvelles versions viennent de la page de Sindry News sur GitHub.", first = true) {
+    if (now.relayed) Section(Rubric.UPDATES.label, first = true) {
+        Text("Sindry Core s’occupe des mises à jour.", Modifier.padding(bottom = 10.dp), style = Type.body)
+        PillButton("Ouvrir Sindry Core", onClick = runner::openCore)
+        Hint("Ton choix pour Sindry News, « ${now.mode.label} », est gardé. Il reprendra si Sindry Core n’est plus là.", Modifier.padding(top = 10.dp))
+    } else Section(Rubric.UPDATES.label, "Les nouvelles versions viennent de la page de Sindry News sur GitHub.", first = true) {
         Column(Modifier.selectableGroup()) {
             UpdateMode.entries.forEach { mode ->
                 val why = when (mode) {
@@ -78,6 +82,7 @@ fun UpdateSettings(activity: MainActivity, runner: Runner) {
     }
     Section("Version installée") {
         Text("Sindry News ${BuildConfig.VERSION_NAME}", Modifier.padding(bottom = 10.dp), style = Type.body)
+        if (now.relayed) return@Section
         val found = now.found
         if (found != null) {
             Text("La version ${found.version} est disponible.", Modifier.padding(bottom = 6.dp), style = Type.body)
